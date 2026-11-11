@@ -104,7 +104,7 @@ CyDSize utilise la [licence MIT](LICENSE). Les composants tiers conservent leurs
 | [CyDoc](https://github.com/MrMybal/CyDoc) | [MIT](licenses/CyDoc-MIT.txt) | Génération du manuel et lecteur hors ligne fourni. Les outils Node servent à la compilation. |
 | [CyToolsCore](https://github.com/MrMybal/CyToolsCore) | [MIT](licenses/CyToolsCore-MIT.txt) | Automatisation locale et environnement MCP facultatifs. |
 | [nlohmann/json](https://github.com/nlohmann/json) | [MIT](licenses/nlohmann-json-MIT.txt) | Rapports JSON natifs, préférences et historique. |
-| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | [SIL OFL 1.1](licenses/JetBrainsMono-OFL.txt) | Police monospace fournie avec le lecteur du manuel. |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | [SIL OFL 1.1](licenses/JetBrainsMono-OFL.txt) | Police monospace intégrée à l’interface native via CyUI. |
 | [CPython](https://www.python.org/) | [PSF et notices des composants](https://docs.python.org/3.11/license.html) | Environnement portable privé pour l’intégration Python/MCP facultative. |
 | [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | [MIT](https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/LICENSE) | Transport MCP facultatif via CyToolsCore. |
 
