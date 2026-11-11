@@ -1,0 +1,42 @@
+---
+id: scanning
+title: Scanning drives and folders
+description: Follow progress, stop scans and understand incomplete results.
+section: Guides
+order: 1
+revision: 3
+---
+
+## Start and follow a scan {#start}
+
+Choose a drive or folder. CyDSize enumerates directory metadata in background threads; it does not read file contents. The size, file count and folder count update as batches arrive. The progress bar is indeterminate because the number of folders is not known before enumeration finishes.
+
+You can browse results during scanning. Their order is refreshed periodically, so newly discovered entries may appear after a short delay. File size zero is valid for an empty file, an empty folder or a skipped link.
+
+Search matches file and folder names, with ASCII case ignored. Matching descendants keep their ancestor folders visible. **Folders only** hides file rows. Click a column title to sort; click again to reverse the direction.
+
+## Stop or restart {#stop}
+
+**Stop** requests cancellation. The current batches finish, worker threads exit, and the retained results are explicitly marked incomplete. You can export these partial results once the scan has stopped. **F5** runs a fresh scan of the path in the toolbar.
+
+Under **Options → Scan settings**, choose 1–8 worker threads. Two is the default. More threads can help on fast storage; a single worker can be preferable on a mechanical drive. The setting applies to the next scan.
+
+The node limit bounds how many file/folder entries are retained in memory. The default is 80,000,000 entries. Reaching it stops the scan with **Limit reached**, rather than claiming it completed. Large scans can use substantial memory; scan a narrower folder when appropriate.
+
+When upgrading from the old default of 8,000,000, the saved default setting automatically becomes 80,000,000 on launch. Other custom limits and explicitly loaded scan configurations are preserved. The application records the current default when saving preferences, so a later deliberate choice of 8,000,000 is preserved too.
+
+## Protected folders and links {#access}
+
+Access-denied errors, missing entries and other enumeration failures appear under **Scan issues**. An otherwise finished scan with errors is marked partial. Only the first 2,000 issue details are retained; the error count includes every reported failure.
+
+The graphical application requires administrator rights through the Windows UAC prompt at launch. Some system folders still deny access under Windows security rules; those errors are reported without stopping the rest of the scan. The CLI and MCP inherit their launching process's permissions, so use an elevated terminal or host when needed.
+
+An entry whose name contains invalid UTF-16 is skipped and reported with error 1113, rather than stopping the entire scan. Its diagnostic path uses a replacement character for display only. It is excluded from totals and selectable results, so recycling cannot act on an approximated path. Valid Unicode names, including supplementary characters, are preserved.
+
+Directory junctions, symbolic links and other reparse points are listed but skipped, including reparse-point files. They contribute zero bytes and do not add file/folder counts. This prevents cycles and avoids traversing another volume or a cloud placeholder. A reparse point cannot be used as the scan root.
+
+## Export {#export}
+
+The CSV export contains every retained entry, with its path, logical bytes, file/folder counts, link/access flags and scan status. The JSON export contains the summary, root children, largest files, extension distribution and issue details. The child, largest-file and extension lists default to 100 entries each; up to 2,000 issue details are included.
+
+CSV paths are quoted, Unicode is preserved with a UTF-8 BOM, and formula-like cells are protected for spreadsheet readers. Exports explicitly retain partial-scan information. The export controls become usable once the scan finishes or stops.

@@ -1,0 +1,44 @@
+---
+id: recycle-bin
+title: Recycle files and restore them
+description: Multiple selection, background tasks, cancellation and persistent recovery history.
+section: Guides
+order: 3
+revision: 2
+---
+
+## Select several items {#selection}
+
+In the folder tree or the largest-files list, **Ctrl+click** adds or removes an item from the selection. **Shift+click** selects a range of visible rows. **Ctrl+A** selects the current visible tree rows or the largest-files list. The selection count appears above the results; **Clear selection** resets it.
+
+Choose **Actions → Move selection to Recycle Bin**, use the right-click menu, or press **Delete**. **Clear selection** is also in **Actions**. Recycling never replaces the scan command in the top bar. If a folder and its children are selected together, the folder is queued once. Its contents are included in that operation.
+
+The native scanner remains available during file operations. The displayed sizes are a scan snapshot. After a recycling or restoration operation affects the current root, CyDSize displays a message asking you to press **F5** to refresh the totals.
+
+## Wait, pause or cancel {#queue}
+
+Each recycling task waits **10 seconds** before it can start. Tasks then run one at a time on a dedicated worker thread. The UI never waits for the Windows file operation or history disk writes.
+
+Entries in the tree and the largest-files list display **Pending recycling** or their current task state. Descendants of a queued folder inherit its marker. A warning strip also marks pending entries on the space map.
+
+Right-click a marked entry and select **Cancel pending tasks**, or use the **Actions** menu above the list. This also works from **Tasks & Recycle Bin → Pending tasks**. Cancelling a queued task leaves its item untouched. Cancellation of an already running task is a request: if Windows has already recycled the item, use restoration instead.
+
+**Pause queue** prevents the next task from starting; it does not interrupt the current one. Closing the application preserves queued work. At the next launch, pending tasks reopen **paused**, so you can review them before choosing **Resume queue**.
+
+## Restore from history {#restore}
+
+Open **Tasks & Recycle Bin → Recycle Bin history**. Each item retains its original path, dates, status and any error. Select several rows using their checkboxes and choose **Restore selected items**, or right-click one row and choose **Restore**.
+
+Restoration runs in the same background queue. Missing original parent folders are recreated. If the original destination already exists, restoration fails with a conflict and keeps the recycled item available; move or rename the conflicting item before retrying. A last-moment collision is handled with a separate name rather than overwriting data; the actual restored path is recorded.
+
+The history remains after restoration and after application restarts. It records items handled by this CyDSize installation, rather than every item in the Windows Recycle Bin. Windows can remove recycled data when its bin is emptied or managed by another application. Such an item cannot be restored by CyDSize; the failed attempt marks it unavailable when its stored identity can no longer be found.
+
+## Recovery and supported targets {#storage}
+
+History is stored in **data/trash/history.jsonl** beside the executable. Keep that data directory when upgrading or moving the application. Only one application instance can own the same history directory. A history write failure stops further file operations and appears in the task view.
+
+Only local fixed-drive files and folders are supported. Volume roots, reparse points, paths through junctions and the history directory or its parents are refused. CyDSize requests the Windows Recycle Bin and aborts permanent-deletion fallback. A file changed or replaced after its scan/queue identity was captured is rejected rather than silently recycling the replacement.
+
+An operation interrupted by an unexpected process or system crash is retained for review. If the last Shell result could not be recorded before the interruption, inspect the Windows Recycle Bin and original path manually. Do not restart an uncertain operation blindly.
+
+The [C++ SDK](doc:cpp-sdk#recycle-api) exposes the same queue for native application integrations.

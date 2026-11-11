@@ -1,0 +1,54 @@
+---
+id: overview
+title: Bienvenue dans CyDSize
+description: Repérez les dossiers et fichiers qui occupent vos lecteurs Windows.
+section: Guides
+order: 0
+sourceRevision: 4
+---
+
+## Votre disque en un coup d’œil {#getting-started}
+
+CyDSize analyse la taille des fichiers et dossiers sous Windows. Choisissez un lecteur ou un dossier, lancez une analyse et suivez les résultats à mesure qu’ils apparaissent. L’interface utilise CyUI ; ce manuel hors ligne est généré par CyDoc.
+
+1. Ouvrez **CyDSize.exe** et acceptez la demande UAC Windows. Les droits administrateur sont obligatoires ; si l’élévation est refusée, l’application ne démarre pas.
+2. Sélectionnez un lecteur dans **Lecteur**, en haut, puis cliquez sur **Analyser**, ou utilisez le bouton de dossier. Vous pouvez aussi saisir un chemin et appuyer sur Entrée.
+3. Parcourez la liste des fichiers et dossiers qui occupe l’espace de travail. Les éléments volumineux ressortent en triant la colonne **Taille logique**.
+4. Ouvrez **Plus gros fichiers** pour voir les 200 fichiers les plus volumineux, ou **Types de fichiers** pour comparer les extensions.
+
+Vous pouvez sélectionner plusieurs fichiers ou dossiers et les envoyer à la corbeille Windows dans une file d’arrière-plan annulable. Un historique persistant permet de les restaurer ensuite. Consultez [La corbeille et la restauration](doc:recycle-bin). **Afficher dans l’Explorateur** retrouve un élément dans Windows.
+
+## Explorer les résultats {#explore}
+
+Développez un dossier avec sa flèche dans l’arborescence. Un clic droit permet de copier le chemin, d’afficher l’élément dans l’Explorateur, d’explorer le dossier ou d’accéder aux actions de corbeille. **Analyser / Arrêter** garde la même place dans la barre du haut et contrôle toujours l’analyse.
+
+La barre d’état, sur une ligne tout en bas, affiche l’état de l’analyse, la taille logique totale, les compteurs de fichiers/dossiers et la durée. Le compteur d’erreurs ouvre **Erreurs d’analyse**. Le dossier en cours de lecture apparaît dans la place restante ou son infobulle.
+
+**Carte de l’espace** et **Détails** sont des onglets bascules au-dessus de la liste. Les deux panneaux sont masqués au départ pour laisser toute la place à la liste. Cliquez sur un onglet pour afficher/masquer son panneau, ou sur sa croix de fermeture. Le choix est conservé dans les préférences. **Détails** affiche la taille, le chemin et les compteurs de l’élément sélectionné.
+
+La carte représente les enfants immédiats du dossier courant ; la surface de chaque rectangle correspond à sa taille logique. Cliquez sur un rectangle pour le sélectionner. Double-cliquez sur un dossier pour y entrer. La flèche vers le haut revient au parent ; le bouton d’accueil revient à la racine de l’analyse.
+
+Consultez [Lancer une analyse](doc:scanning) pour la progression et les erreurs d’accès, puis [Comprendre les tailles](doc:sizes) pour distinguer taille logique et espace réellement occupé.
+
+## Raccourcis clavier {#shortcuts}
+
+| Raccourci | Action |
+| --- | --- |
+| Ctrl+O | Choisir et analyser un dossier |
+| F5 | Relancer l’analyse du chemin courant |
+| Ctrl+E | Exporter une analyse terminée ou arrêtée en CSV |
+| Alt+Haut | Revenir au dossier parent dans l’explorateur |
+| F1 | Ouvrir ce manuel |
+| Ctrl+clic / Maj+clic | Ajouter ou retirer un élément / sélectionner une plage visible |
+| Ctrl+A | Sélectionner les lignes courantes ou la liste des gros fichiers |
+| Suppr | Programmer la mise à la corbeille de la sélection |
+
+Les raccourcis sont suspendus lorsqu’un champ de texte est actif.
+
+## Personnaliser l’application {#options}
+
+Dans **Options**, choisissez le français ou l’anglais, l’un des cinq thèmes CyUI et la taille du texte. L’anglais est la langue initiale ; vous pouvez aussi choisir la langue au lancement avec `--lang fr`. Les préférences sont enregistrées dans `data/preferences.json` à côté de l’exécutable.
+
+Vous pouvez enregistrer le chemin courant, le nombre de threads et la limite d’éléments dans une configuration JSON. Le chargement remplit les paramètres sans lancer d’analyse.
+
+Pour les scripts et les assistants, consultez [MCP, CLI et Python](doc:automation) et le [SDK C++](doc:cpp-sdk).

@@ -1,0 +1,30 @@
+# CyDSize 0.2.4
+
+[Français](VERSION.fr.md) · **IN DEVELOPMENT**
+
+## Current build
+
+Windows x64 native application, C++/Python SDKs, CLI and local MCP integration.
+No packaged release is published on GitHub yet; the repository contains the source and generated offline manual.
+
+## Changes
+
+- English first-launch default and complete French application strings, including task errors, themes and the window title.
+- A large compact file list, fixed scan/stop control, hideable map/details and a one-line bottom summary.
+- Background metadata scans with progress/cancellation and a default ceiling of 80 million retained entries. Existing 8 million default preferences migrate automatically.
+- Multiple selection and a delayed, cancellable Windows Recycle Bin queue with persistent history and background restoration.
+- Unicode scan recovery: malformed names are reported and skipped while the remaining scan continues.
+- CSV/JSON reports, largest-file/type views and bilingual offline help through CyDoc.
+
+## Documented limitations
+
+- Windows x64 is the only implemented platform. Administrator rights do not bypass every Windows access rule.
+- Sizes are logical bytes. Hard links are counted per entry; reparse points and cloud placeholders are skipped. The engine enumerates directories rather than an NTFS MFT index.
+- Unrepresentable UTF-16 filenames are excluded from selectable results and totals and reported as issues. Access errors and reached limits produce explicit partial results.
+- Results are a live scan snapshot; press F5 after file operations to refresh sizes.
+- Recoverable recycling supports local fixed drives. History covers items handled by this installation. Restoration requires the data to remain in the Windows Recycle Bin and never overwrites an existing destination.
+- Windows system dialogs and native diagnostics follow the operating system language; CLI/API identifiers remain English.
+
+## Issues
+
+No bug-by-bug ticket list has been published for this development build. Report reproducible problems through the [issue tracker](https://github.com/MrMybal/CyDSize/issues). The [manual](Documentation/Documentation.html#/en/overview) describes counting rules, recovery and API behavior.

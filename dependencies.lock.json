@@ -1,0 +1,6 @@
+{
+  "CyUI":{"url":"https://github.com/MrMybal/CyUI.git","commit":"0ba1ba663b4b2bf46d066a32829bc91ea2743cba"},
+  "CyDoc":{"url":"https://github.com/MrMybal/CyDoc.git","commit":"93f64486d61dae27a94ae1e5a05a20f6edd99914"},
+  "CyToolsCore":{"url":"https://github.com/MrMybal/CyToolsCore.git","commit":"05352e1d2f58f423fa2ad57b8eec48d2609f2626"},
+  "json":{"url":"https://github.com/nlohmann/json.git","commit":"9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03"}
+}

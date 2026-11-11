@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "protocolVersion": "1.0",
+  "id": "cy.disk.size",
+  "name": "CyDSize",
+  "version": "0.2.4",
+  "description": "Inspect Windows disk usage using the native CyDSize scanner. Logical sizes, bounded memory, explicit partial results, no file-content reads.",
+  "vendor": "Cyberalien",
+  "author": "Cyberalien",
+  "executable": "runtime/python/python.exe app/tool.py",
+  "standaloneExecutable": "CyDSize.exe",
+  "categories": ["utility"],
+  "tags": ["disk", "storage", "scan"],
+  "capabilities": ["jobs", "cancellation", "progress"],
+  "backends": [],
+  "platforms": [{"os":"Windows","architecture":"x64","status":"Supported","computeBackends":["CPU"]}],
+  "interfaces": ["Native", "CLI", "JSONL", "HTTP", "MCP", "ImGui"],
+  "runtimeRequirements": [],
+  "concurrency": {"policy":"Sequential","maxWorkers":1},
+  "operations": [
+    {
+      "id": "list_drives",
+      "name": "List drives",
+      "description": "List Windows volumes with labels, filesystem, total and free byte counts.",
+      "inputSchema": {"type":"object","properties":{},"additionalProperties":false},
+      "outputSchema": {"type":"object","properties":{"drives":{"type":"array","items":{"type":"object"}}},"required":["drives"],"additionalProperties":false},
+      "supportedBackends": [],
+      "resourceRequirements": {"ramBytes":16777216,"cpuThreads":1},
+      "permissions": ["filesystemExternal"],
+      "canRunAsync": true,
+      "canCancel": true,
+      "supportsProgress": false
+    },
+    {
+      "id": "scan_directory",
+      "name": "Scan directory or drive",
+      "description": "Scan directory metadata in place. Pass an absolute Windows folder or drive path; do not import/copy the target folder. Returns logical-size totals, largest files, extension statistics, JSON and full-tree CSV reports. Reparse points are skipped. Check summary.partial, summary.state and summary.errorCount before treating results as exhaustive.",
+      "inputSchema": {
+        "type":"object",
+        "properties": {
+          "path":{"type":"string","minLength":1,"description":"Absolute existing directory or drive path; inspected in place without copying.","x-cy-kind":"String"},
+          "threads":{"type":"integer","minimum":1,"maximum":8,"default":2},
+          "maxNodes":{"type":"integer","minimum":1,"maximum":100000000,"default":80000000},
+          "limit":{"type":"integer","minimum":1,"maximum":100000,"default":100,"description":"Maximum number of entries in each JSON summary list; CSV always includes the full retained tree."}
+        },
+        "required":["path"],
+        "additionalProperties":false
+      },
+      "outputSchema": {
+        "type":"object",
+        "properties": {
+          "file":{"type":"string","x-cy-kind":"File"},
+          "mimeType":{"type":"string","const":"application/json"},
+          "csv":{"type":"string","x-cy-kind":"File"},
+          "summary":{"type":"object"}
+        },
+        "required":["file","mimeType","csv","summary"],
+        "additionalProperties":false
+      },
+      "supportedBackends": [],
+      "resourceRequirements": {"ramBytes":67108864,"cpuThreads":2},
+      "permissions": ["filesystemExternal"],
+      "canRunAsync": true,
+      "canCancel": true,
+      "supportsProgress": true
+    }
+  ]
+}

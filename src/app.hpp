@@ -1,0 +1,97 @@
+#pragma once
+#include <cydsize/scanner.hpp>
+#include <cydsize/trash.hpp>
+#include <windows.h>
+#include <imgui.h>
+#include <array>
+#include <unordered_map>
+#include <unordered_set>
+#include <memory>
+
+class Application {
+public:
+    explicit Application(HWND window, bool capture = false, const std::filesystem::path& history_directory = {});
+    ~Application();
+    void draw();
+    void scan(const std::filesystem::path& path);
+    bool scanning() const { return scanner_.running(); }
+    void set_theme(const std::string& theme);
+    void set_language(const std::string& locale);
+    void set_panels(bool map, bool details) { show_map_ = map; show_details_ = details; }
+    void set_page(int page) { page_ = page >= 0 && page <= 6 ? page : 0; }
+private:
+    void sidebar();
+    void toolbar();
+    void statistics(const cydsize::ScanResult& result);
+    void explorer(const cydsize::ScanResult& result);
+    void tree_row(const cydsize::ScanResult& result, cydsize::NodeId id, unsigned depth);
+    void treemap(const cydsize::ScanResult& result, ImVec2 size);
+    void details(const cydsize::ScanResult& result);
+    void largest(const cydsize::ScanResult& result);
+    void extensions(const cydsize::ScanResult& result);
+    void issues(const cydsize::ScanResult& result);
+    void options();
+    void integration();
+    void refresh_tasks();
+    void tasks();
+    void selection_bar(const cydsize::ScanResult& result);
+    void select_node(cydsize::NodeId id, bool context_menu = false);
+    void recycle_selection(const cydsize::ScanResult& result);
+    void cancel_selection(const cydsize::ScanResult& result);
+    void item_actions(const cydsize::ScanResult& result, cydsize::NodeId id);
+    const cydsize::TrashEntry* task_for_node(const cydsize::ScanResult& result, cydsize::NodeId id);
+    void task_badge(const cydsize::TrashEntry* task);
+    void export_report(bool json);
+    void browse();
+    void help(const char* page = "overview");
+    void refresh_cache(const cydsize::ScanResult& result);
+    const std::vector<cydsize::NodeId>& sorted(const cydsize::ScanResult& result, cydsize::NodeId id);
+    void save_preferences();
+    void load_preferences();
+    void save_configuration();
+    void load_configuration();
+    std::filesystem::path preferences_path() const;
+    HWND window_;
+    bool capture_ = false;
+    cydsize::Scanner scanner_;
+    cydsize::ScanOptions scan_options_;
+    std::vector<cydsize::Drive> drives_;
+    std::array<char, 32768> path_{};
+    std::array<char, 256> search_{};
+    std::string language_ = "en", theme_ = "navy";
+    float text_scale_ = 1.0f;
+    int page_ = 0, sort_column_ = 1;
+    bool sort_descending_ = true, was_running_ = false, show_only_folders_ = false;
+    bool show_map_ = false, show_details_ = false;
+    cydsize::NodeId selected_ = 0, scope_ = 0;
+    std::filesystem::path pending_scan_;
+    bool pending_browse_ = false, pending_csv_ = false, pending_json_ = false;
+    std::uint64_t cache_revision_ = UINT64_MAX;
+    double cache_time_ = -1;
+    std::string cached_search_;
+    std::unordered_map<cydsize::NodeId, std::vector<cydsize::NodeId>> sorted_;
+    std::vector<unsigned char> matching_;
+    std::unordered_set<cydsize::NodeId> expanded_{0};
+    std::vector<std::pair<cydsize::NodeId, unsigned>> flat_rows_;
+    bool rows_dirty_ = true;
+    cydsize::NodeId row_scope_ = cydsize::no_node, map_scope_ = cydsize::no_node;
+    std::vector<cydsize::NodeId> map_ids_;
+    std::vector<long double> map_prefix_;
+    bool row_folder_filter_ = false;
+    std::unique_ptr<cydsize::TrashQueue> trash_;
+    cydsize::TrashSnapshot trash_view_;
+    std::uint64_t trash_revision_ = UINT64_MAX;
+    std::unordered_map<std::string, std::size_t> tasks_by_path_;
+    std::unordered_map<cydsize::NodeId, std::size_t> node_tasks_;
+    std::unordered_set<cydsize::NodeId> selected_nodes_{0};
+    cydsize::NodeId selection_anchor_ = cydsize::no_node;
+    std::vector<cydsize::NodeId> largest_order_;
+    std::vector<cydsize::TrashRequest> pending_recycles_;
+    std::vector<std::string> pending_cancels_;
+    std::unordered_set<std::string> selected_tasks_;
+    std::array<char,256> task_search_{};
+    std::int64_t scan_started_at_ = 0;
+    std::string scan_root_key_;
+    bool scan_dirty_ = false;
+    bool tasks_opened_ = false;
+};
