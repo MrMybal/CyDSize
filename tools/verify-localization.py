@@ -25,6 +25,12 @@ required.update(('Tasks & Recycle Bin', 'Task', 'Ready', 'Scanning', 'Completed'
                  'Pending recycling', 'Restore queued', 'Cancelling', 'Recycling / restoring', 'In Recycle Bin', 'Restored',
                  'Unavailable', 'Interrupted', 'Recycle Bin worker failed', 'Navy', 'Mid grey', 'Light grey', 'Amber night', 'Violet'))
 missing = sorted(required - catalog.keys())
+for name in ('assistant_bridge.py','assistant_service.py'):
+    text=(ROOT/'app'/name).read_text(encoding='utf-8')
+    required.update(re.findall(r"raise RuntimeError\('([^']+)'\)",text))
+    required.update(re.findall(r"raise CyToolError\('[^']+',\s*'([^']+)'\)",text))
+required.add('Assistant request failed')
+missing = sorted(required - catalog.keys())
 assert not missing, 'Missing French strings: ' + ', '.join(missing)
 header = (ROOT / 'src/app.hpp').read_text(encoding='utf-8')
 assert 'language_ = "en"' in header, 'English must be the application default'

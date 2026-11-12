@@ -12,7 +12,7 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Application license</sub><br><a href="LICENSE"><strong>GPLv3</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.2.6</strong></a><br><strong>IN DEVELOPMENT</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.2.7</strong></a><br><strong>IN DEVELOPMENT</strong></p>
       <p><sub>Windows x64 · C++17</sub></p>
     </td>
   </tr>
@@ -22,7 +22,7 @@
 
 A native Windows disk space analyzer for finding the files and folders taking up space. Browse results while a scan runs, then queue unwanted items for the Windows Recycle Bin and restore them from history when needed.
 
-> **IN DEVELOPMENT · 0.2.6**
+> **IN DEVELOPMENT · 0.2.7**
 >
 > Development build for testing and feedback. Read the [version notes and documented limitations](VERSION.md) before using it.
 
@@ -34,7 +34,7 @@ Choose a drive or folder in the top bar and start a background metadata scan. Th
 
 Switch between **Tree** and **Folder view** above the list. Double-click a folder to enter it, then use **Back**, Parent or Home to navigate. **Percentage base** selects filtered contents (default), the whole folder or the entire scan and displays the denominator. In **File types**, search extensions and check several types; double-click a type or choose **Show files** to filter the explorer. **Reset filters** restores all file types and clears the name search.
 
-Folders and files use distinct icons. Every selected item's share bar uses the selection accent; percentage text sits beside the fill and map labels adapt to the background. The context menu opens **Windows properties** (Alt+Enter) or **Ask AI** in a separate window. Questions include exact paths and scan metadata and use the saved CyToolsCore connection. With no connection, the window opens **MCP / SDK** configuration while keeping the item context. This feature uses the bundled Python/Core runtime; see the [assistant guide](Documentation/Documentation.html#/en/automation/assistant).
+Folders and files use distinct icons. Every selected item's share bar uses the selection accent; percentage text sits beside the fill and map labels adapt to the background. The context menu opens **Windows properties** (Alt+Enter) or **Ask AI** in a separate window. Questions include exact paths and scan metadata. As in CyAIChat, installed providers and existing sign-ins are detected automatically; choose a provider/model and ask. CyToolsCore manages the job locally. If none is ready, **MCP / SDK** shows the provider list with the context preserved. No Core server URL or token is required. This feature uses the bundled Python/Core runtime; see the [assistant guide](Documentation/Documentation.html#/en/automation/assistant).
 
 Under **Options → Windows Explorer**, add or remove **CyDSize get** from folder and drive context menus. It launches an elevated scan of the selected location. Windows 11 exposes it through **Show more options**. Re-add it after moving the portable folder.
 
@@ -123,8 +123,10 @@ CyDSize is licensed under the [GNU General Public License version 3](LICENSE) (`
 | [Dear ImGui](https://github.com/ocornut/imgui) | [MIT](licenses/ImGui-MIT.txt) | Immediate-mode UI and Win32/Direct3D backends, through pinned CyUI. |
 | [CyDoc](https://github.com/MrMybal/CyDoc) | [MIT](licenses/CyDoc-MIT.txt) | Manual generation and bundled offline reader. Node tools are build-time dependencies. |
 | [CyToolsCore](https://github.com/MrMybal/CyToolsCore) | [MIT](licenses/CyToolsCore-MIT.txt) | Optional local automation and MCP runtime. |
+| [CyTools AIChat provider subset](https://github.com/MrMybal/CyTools_AIChat) | [GPL-3.0-only](licenses/CyTools-AIChat-GPL-3.0.txt) | Pinned CLI/HTTP adapters and their vendored connectors; provenance and hashes in `app/assistant_vendor/SOURCE.json`. |
 | [nlohmann/json](https://github.com/nlohmann/json) | [MIT](licenses/nlohmann-json-MIT.txt) | Native JSON reports, preferences and history. |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | [SIL OFL 1.1](licenses/JetBrainsMono-OFL.txt) | Monospace font embedded in the native interface through CyUI. |
+| [HTTPX](https://github.com/encode/httpx) | [BSD-3-Clause](licenses/HTTPX-BSD-3-Clause.txt) | HTTP provider requests in the optional AI companion. |
 | [CPython](https://www.python.org/) | [PSF and component notices](https://docs.python.org/3.11/license.html) | Private portable runtime for optional Python/MCP integration. |
 | [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | [MIT](https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/LICENSE) | Optional MCP transport via CyToolsCore. |
 

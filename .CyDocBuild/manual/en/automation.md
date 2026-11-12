@@ -4,18 +4,20 @@ title: MCP, CLI and Python
 description: Run native scans from scripts or an assistant using CyToolsCore.
 section: Integration
 order: 3
-revision: 3
+revision: 4
 ---
 
 ## Ask about a file or folder {#assistant}
 
 Choose **Ask AI** from a row or map tile's context menu. A separate native window keeps the selected item's exact path, type, logical size, counts, timestamps and scan status. For a folder it includes a sample of up to 12 child names and sizes. It can include up to 32 additional selected items within a metadata size budget; the shared selection count is visible in **Shared context**. File contents are not read by CyDSize.
 
-The window reuses the CyToolsCore assistant connection saved in **MCP / SDK**. When no complete connection exists, it opens that configuration with the item context preserved. Enter the existing Core HTTP endpoint (normally ending in `/v1`), its client token, the configured AI operation ID and its string prompt field. Optional backend/model IDs and base parameters belong to that Core operation. CyDSize does not select a provider on your behalf. **Check CyToolsCore connection** lists the real tool and operations without sending the question or context.
+CyDSize reuses the provider adapters from **CyTools AIChat**. At opening, it detects Codex, Claude Code, Antigravity and OpenCode clients, their existing sign-ins, local Ollama/LM Studio services and API keys already exported in the environment. Detection runs in the background and never sends a question. A ready provider is selected visibly on first use; your later provider/model choice is remembered. If no provider is ready, **MCP / SDK** shows the provider list while keeping the item context. **Detect again** refreshes its states and actual model lists.
 
-The non-secret configuration is stored beside the application in `data/core-connection.json`; the client token is stored in Windows Credential Manager for this Windows account and installation location. Moving the portable folder requires saving the connection token again. Remote endpoints require HTTPS; loopback HTTP is supported by the Core SDK. The native GUI alone needs no Python, but this feature requires the bundled Python runtime and `app/assistant_bridge.py`.
+Choose **Provider** and **Model**, write your question and press **Send through CyToolsCore**. Codex uses its advertised default model rather than assuming a model name. A native client can use its existing account without an API key. API providers require their own key; their standard endpoints are built in. You can add a key in the selected API provider's masked field. **Provider help** opens the official installation/sign-in guide. Only installed or configured providers can answer; an installed client does not by itself prove model access. A failed request remains an error and is not retried through another provider.
 
-Write the question and choose **Send through CyToolsCore**. The companion uses the actual Core HTTP SDK to create a temporary session, submit the configured operation, poll its job and display its answer or error. **Cancel request** asks Core to cancel the job. Closing the window also requests cancellation and cleanup of its owned task; the disk explorer remains independent. The bridge sends the question and metadata to the configured Core service, which routes them through its existing AI configuration. Its operation and permissions determine what the remote assistant can do.
+CyToolsCore runs locally inside the owned companion and manages the session, job, cancellation and cleanup. No Core server, URL, client token, operation ID or prompt-field setup is required. The companion is included in the portable folder and uses its private Python runtime. Questions run independently of the disk explorer; **Cancel request** cancels the Core job, and closing the window closes its owned process tree. The question and metadata reach the chosen provider under that provider's account and terms. CyDSize itself reads no file contents for this feature.
+
+Non-secret choices are saved in `data/assistant-providers.json`. API keys are read from the existing environment or Windows Credential Manager; new keys never enter Core job parameters, command lines or exported preferences. CLI accounts remain managed by their own client. Provider support here covers the four agent clients, Ollama, a local OpenAI-compatible server such as LM Studio, OpenAI API, Claude API and OpenRouter. Full AIChat features such as its managed GGUF and speech engines are outside this integration.
 
 ## Native command line {#cli}
 

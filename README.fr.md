@@ -12,7 +12,7 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Licence de l’application</sub><br><a href="LICENSE"><strong>GPLv3</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.6</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.7</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
       <p><sub>Windows x64 · C++17</sub></p>
     </td>
   </tr>
@@ -22,7 +22,7 @@
 
 Un analyseur d’espace disque natif pour Windows, conçu pour repérer les fichiers et dossiers volumineux. Parcourez les résultats pendant l’analyse, programmez la mise à la corbeille des éléments inutiles et restaurez-les depuis l’historique si nécessaire.
 
-> **EN DÉVELOPPEMENT · 0.2.6**
+> **EN DÉVELOPPEMENT · 0.2.7**
 >
 > Version de développement destinée aux essais et aux retours. Consultez les [notes de version et limites documentées](VERSION.fr.md) avant utilisation.
 
@@ -34,7 +34,7 @@ Choisissez un lecteur ou un dossier dans la barre du haut puis lancez l’analys
 
 Passez entre **Arborescence** et **Vue dossier** au-dessus de la liste. Double-cliquez sur un dossier pour y entrer, puis utilisez **Retour**, la flèche du parent ou le bouton d’accueil. **Base des pourcentages** propose le contenu filtré (par défaut), le dossier complet ou l’analyse complète, avec le dénominateur visible. Dans **Types de fichiers**, recherchez les extensions et cochez plusieurs types ; double-cliquez sur un type ou choisissez **Voir les fichiers** pour filtrer l’explorateur. **Réinitialiser les filtres** rétablit tous les types et efface la recherche de noms.
 
-Les dossiers et fichiers utilisent des icônes distinctes. Chaque élément sélectionné reçoit l’accent de sélection dans sa barre de part ; les pourcentages apparaissent à côté du remplissage et les textes de la carte s’adaptent au fond. Le clic droit ouvre les **Propriétés Windows** (Alt+Entrée) ou **Demander à l’IA** dans une fenêtre séparée. Les questions incluent les chemins exacts et les métadonnées de l’analyse et utilisent la connexion CyToolsCore enregistrée. Sans connexion, la fenêtre ouvre la configuration **MCP / SDK** en conservant le contexte. Cette fonction utilise le Python/Core fourni ; consultez le [guide de l’assistant](Documentation/Documentation.html#/fr/automation/assistant).
+Les dossiers et fichiers utilisent des icônes distinctes. Chaque élément sélectionné reçoit l’accent de sélection dans sa barre de part ; les pourcentages apparaissent à côté du remplissage et les textes de la carte s’adaptent au fond. Le clic droit ouvre les **Propriétés Windows** (Alt+Entrée) ou **Demander à l’IA** dans une fenêtre séparée. Les questions incluent les chemins exacts et les métadonnées de l’analyse. Comme dans CyAIChat, les fournisseurs installés et leurs connexions sont détectés automatiquement ; choisissez un fournisseur/modèle puis posez la question. CyToolsCore gère la tâche localement. Si aucun fournisseur n’est prêt, **MCP / SDK** affiche leur liste en conservant le contexte. Aucune URL ni aucun jeton de serveur Core n’est requis. Cette fonction utilise le Python/Core fourni ; consultez le [guide de l’assistant](Documentation/Documentation.html#/fr/automation/assistant).
 
 Dans **Options → Explorateur Windows**, ajoutez ou retirez **CyDSize get** du menu contextuel des dossiers et lecteurs. Cette action lance une analyse avec élévation de l’emplacement sélectionné. Sous Windows 11, elle est accessible dans **Afficher plus d’options**. Ajoutez-la de nouveau après avoir déplacé le dossier portable.
 
@@ -123,8 +123,10 @@ CyDSize est distribué sous la [licence publique générale GNU version 3](LICEN
 | [Dear ImGui](https://github.com/ocornut/imgui) | [MIT](licenses/ImGui-MIT.txt) | Interface immédiate et adaptateurs Win32/Direct3D, via la révision CyUI verrouillée. |
 | [CyDoc](https://github.com/MrMybal/CyDoc) | [MIT](licenses/CyDoc-MIT.txt) | Génération du manuel et lecteur hors ligne fourni. Les outils Node servent à la compilation. |
 | [CyToolsCore](https://github.com/MrMybal/CyToolsCore) | [MIT](licenses/CyToolsCore-MIT.txt) | Automatisation locale et environnement MCP facultatifs. |
+| [Adaptateurs CyTools AIChat](https://github.com/MrMybal/CyTools_AIChat) | [GPL-3.0-only](licenses/CyTools-AIChat-GPL-3.0.txt) | Adaptateurs CLI/HTTP et connecteurs fournis, figés et référencés dans `app/assistant_vendor/SOURCE.json`. |
 | [nlohmann/json](https://github.com/nlohmann/json) | [MIT](licenses/nlohmann-json-MIT.txt) | Rapports JSON natifs, préférences et historique. |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | [SIL OFL 1.1](licenses/JetBrainsMono-OFL.txt) | Police monospace intégrée à l’interface native via CyUI. |
+| [HTTPX](https://github.com/encode/httpx) | [BSD-3-Clause](licenses/HTTPX-BSD-3-Clause.txt) | Requêtes des fournisseurs HTTP dans le compagnon IA facultatif. |
 | [CPython](https://www.python.org/) | [PSF et notices des composants](https://docs.python.org/3.11/license.html) | Environnement portable privé pour l’intégration Python/MCP facultative. |
 | [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | [MIT](https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/LICENSE) | Transport MCP facultatif via CyToolsCore. |
 

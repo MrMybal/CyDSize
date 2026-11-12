@@ -49,6 +49,12 @@ with tempfile.TemporaryDirectory(prefix='sample-', dir=private) as temporary:
     history.mkdir()
     context=fixture/'context.json'
     context.write_text(json.dumps({'metadataOnly':True,'item':{'path':drive+'\\SampleDrive\\Projects\\Workspace','directory':True,'logicalBytes':14336}},ensure_ascii=False),encoding='utf-8')
+    provider_fixture=fixture/'providers.json'
+    providers=[{'id':key,'name':name,'kind':'session' if index<4 else 'stateless','available':False,'status':'Executable Missing' if index<4 else 'Authentication Required','requiresModel':index>=4,'requiresApiKey':index in (6,7,8),'models':[]} for index,(key,name) in enumerate((('codex','Codex'),('claude-code','Claude Code'),('antigravity','Antigravity'),('opencode','OpenCode'),('ollama','Ollama'),('openai-compatible','LM Studio'),('openai','OpenAI API'),('anthropic','Claude API'),('openrouter','OpenRouter')))]
+    provider_fixture.write_text(json.dumps(providers),encoding='utf-8')
+    ready_fixture=fixture/'providers-ready.json'
+    ready=[dict(value) for value in providers];ready[0].update(available=True,status='Connected',version='Demo',models=[{'id':'demo-model','name':'Demonstration model'}])
+    ready_fixture.write_text(json.dumps(ready),encoding='utf-8')
     subprocess.run(['subst', drive, str(fixture)], check=True)
     try:
         cases = [
@@ -72,10 +78,14 @@ with tempfile.TemporaryDirectory(prefix='sample-', dir=private) as temporary:
             (private / 'multi-selection-fr.png', ['--lang','fr','--capture-select','Projects,Downloads','--show-map']),
             (private / 'assistant-config-fr.png', ['--lang','fr','--assistant-context',str(context)]),
             (private / 'assistant-config-en.png', ['--assistant-context',str(context)]),
+            (private / 'assistant-ready-fr.png', ['--lang','fr','--assistant-context',str(context),'--capture-providers',str(ready_fixture)]),
+            (private / 'assistant-ready-en.png', ['--assistant-context',str(context),'--capture-providers',str(ready_fixture)]),
         ]
         cases.extend((private/f'theme-{theme}.png',['--theme',theme,'--show-map','--show-details']) for theme in ('navy','mid-grey','light-grey','amber-night','violet'))
         checks=[]
         for destination, options in cases:
+            if '--capture-providers' not in options:
+                options=[*options,'--capture-providers',str(provider_fixture)]
             subprocess.run([str(renderer), '--capture', str(destination), '--history-dir', str(history),
                             '--scan', drive + '\\SampleDrive', *options], check=True, timeout=45)
             diagnostic=json.loads((history/'capture-diagnostics.json').read_text(encoding='utf-8'))
@@ -97,7 +107,11 @@ with tempfile.TemporaryDirectory(prefix='sample-', dir=private) as temporary:
                 assert rows['Projects']['selected'] and rows['Downloads']['selected'],diagnostic
             elif name.startswith('assistant-config'):
                 assert diagnostic['assistantWindow'] and not diagnostic['assistantConfigured'],diagnostic
+                assert diagnostic['assistantProviders']==9,diagnostic
                 assert 'denominator' not in diagnostic, 'Assistant window must not scan the drive'
+            elif name.startswith('assistant-ready'):
+                assert diagnostic['assistantWindow'] and diagnostic['assistantConfigured'],diagnostic
+                assert diagnostic['assistantProvider']=='codex' and diagnostic['assistantProviders']==9,diagnostic
             checks.append({'capture':str(destination.relative_to(ROOT)),**diagnostic})
             print(destination.relative_to(ROOT))
         (private/'verification.json').write_text(json.dumps(checks,ensure_ascii=False,indent=2),encoding='utf-8')

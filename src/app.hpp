@@ -17,7 +17,7 @@ public:
     ~Application();
     void draw();
     void scan(const std::filesystem::path& path);
-    bool scanning() const { return scanner_.running() || filter_build_.has_value() || !initial_folder_.empty(); }
+    bool scanning() const { return scanner_.running() || filter_build_.has_value() || !initial_folder_.empty() || (assistant_window_&&assistant_&&assistant_->busy()); }
     void set_theme(const std::string& theme);
     void set_language(const std::string& locale);
     void set_logo(ImTextureID texture) { logo_ = texture; }
@@ -27,6 +27,8 @@ public:
     void load_assistant_context(const std::filesystem::path& path);
 #ifdef CYDSIZE_UI_PREVIEW
     void preview_select(const std::string& names) { preview_selection_=names; }
+    void preview_providers(const nlohmann::json& values) { assistant_->preview_providers(values); }
+    void preview_run_assistant(const std::string& prompt) { preview_question_=prompt;assistant_->start("",nlohmann::json::object(),true); }
     nlohmann::json preview_diagnostics();
 #endif
     void set_initial_folder(const std::filesystem::path& path) { initial_folder_ = path; }
@@ -66,6 +68,7 @@ private:
     void percentage_control(const cydsize::ScanResult& result);
     void ask_ai(const cydsize::ScanResult& result,cydsize::NodeId id);
     void assistant_settings();
+    void assistant_selector();
     void assistant_window();
     const std::vector<cydsize::NodeId>& sorted(const cydsize::ScanResult& result, cydsize::NodeId id);
     void save_preferences();
@@ -82,6 +85,7 @@ private:
     std::optional<nlohmann::json> pending_assistant_;
 #ifdef CYDSIZE_UI_PREVIEW
     std::string preview_selection_;
+    std::string preview_question_;
 #endif
     bool capture_ = false;
     cydsize::Scanner scanner_;

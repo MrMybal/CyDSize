@@ -4,29 +4,37 @@
 #include <filesystem>
 #include <array>
 
-// Native UI client of the application's bundled CyToolsCore SDK companion.
+// Owned SDK companion; provider discovery never blocks the native UI.
 class AssistantCore {
 public:
-    AssistantCore();
+    explicit AssistantCore(bool transient=false);
     ~AssistantCore();
     bool configured() const;
     void save();
-    void start(const std::string& prompt,const nlohmann::json& context,bool diagnose=false);
+    void save_key();
+    void select_provider(const std::string& id);
+    const nlohmann::json* selected_provider() const;
+    void start(const std::string& prompt,const nlohmann::json& context,bool detect=false);
     void poll();
     void cancel();
     bool busy() const { return process_!=nullptr; }
-    std::array<char,2048> url{};
-    std::array<char,4096> token{};
-    std::array<char,256> operation{},prompt_field{},backend{},model{};
-    std::array<char,16384> parameters{};
-    std::string state,answer,error;
+    bool detecting() const { return busy()&&action_=="detect"; }
+    bool detection_started=false,detected=false;
+    std::string provider,state,answer,error;
+    std::array<char,256> model{};
+    std::array<char,4096> api_key{};
+    nlohmann::json providers=nlohmann::json::array();
+#ifdef CYDSIZE_UI_PREVIEW
+    void preview_providers(const nlohmann::json& values);
+#endif
 private:
     void clear_work();
     void read_status();
+    void adopt_inventory(const nlohmann::json& values);
     std::filesystem::path config_path_,work_;
-    std::wstring credential_target_;
-    bool has_credential_=false;
-    HANDLE process_=nullptr;
+    nlohmann::json models_=nlohmann::json::object();
+    std::string action_;
+    bool transient_=false,inventory_loaded_=false,cancelling_=false;
+    HANDLE process_=nullptr,job_=nullptr;
     ULONGLONG polled_=0;
-    bool cancelling_=false;
 };

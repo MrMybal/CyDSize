@@ -1,4 +1,4 @@
-# CyDSize 0.2.6
+# CyDSize 0.2.7
 
 [English](VERSION.md) · **EN DÉVELOPPEMENT**
 
@@ -12,7 +12,7 @@ Aucune version précompilée n’est encore publiée sur GitHub ; le dépôt con
 - Icônes distinctes pour les dossiers/fichiers, texte contrasté dans les barres/cartes et couleurs de part pour tous les éléments sélectionnés.
 - Base des pourcentages mémorisée : contenu filtré (par défaut), dossier complet ou analyse complète, avec dénominateur visible.
 - Propriétés Windows dans les menus contextuels des éléments et avec Alt+Entrée.
-- Fenêtre Demander à l’IA séparée utilisant la connexion CyToolsCore enregistrée, le chemin exact et les métadonnées de l’analyse, avec tâches asynchrones et annulation. Sans connexion, la configuration MCP / SDK s’ouvre en conservant le contexte.
+- Demander à l’IA détecte automatiquement les fournisseurs CyAIChat figés, réutilise les comptes des clients natifs et les clés API d’environnement, liste les modèles réels et mémorise le fournisseur/modèle affiché. CyToolsCore fonctionne localement, sans URL ni jeton de serveur à configurer. Sans connexion prête, la liste des fournisseurs s’ouvre en conservant le contexte.
 - Vues arborescence/dossier avec navigation au double-clic, historique et pourcentages relatifs au dossier.
 - Types de fichiers recherchables avec cases à cocher, filtres combinés, accès à l’explorateur et remise à zéro.
 - Entrée CyDSize get par utilisateur pour les dossiers et lecteurs Windows, avec ajout/retrait depuis les options.
@@ -33,7 +33,8 @@ Aucune version précompilée n’est encore publiée sur GitHub ; le dépôt con
 - Les résultats sont un instantané de l’analyse ; appuyez sur F5 après des opérations sur les fichiers pour actualiser les tailles.
 - La mise à la corbeille récupérable prend en charge les disques locaux fixes. L’historique recense les éléments traités par cette installation. La restauration nécessite que les données restent dans la corbeille Windows et n’écrase jamais une destination existante.
 - Les boîtes de dialogue système et diagnostics natifs suivent la langue de Windows ; les identifiants CLI/API restent en anglais.
-- Demander à l’IA nécessite un point d’accès CyToolsCore configuré exposant une opération IA et l’environnement Python fourni. Le modèle, les identifiants et les autorisations configurés côté serveur déterminent l’exécution.
+- Demander à l’IA nécessite un client agent installé/connecté ou une API/un service local configuré, ainsi que le Python fourni. La disponibilité et les droits sur les modèles dépendent du fournisseur choisi ; une question en échec n’est jamais réessayée automatiquement chez un autre fournisseur.
+- La génération réelle de bout en bout a été vérifiée avec Codex ; les autres adaptateurs sont fournis, mais leurs parcours payants ou propres aux modèles n’ont pas tous été exécutés.
 
 ## Problèmes
 

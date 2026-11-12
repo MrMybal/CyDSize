@@ -1,131 +1,141 @@
-"""Private native-UI companion using the real CyToolsCore HTTP SDK and job lifecycle."""
+"""Owned native-UI companion: AIChat discovery and local Core jobs, no server setup."""
 from pathlib import Path
 import ctypes
 from ctypes import wintypes
 import json
 import os
 import sys
+import tempfile
+import shutil
+import threading
 import time
 
-from cytools_core.transports.http import HTTPClient
+# Embedded Python deliberately excludes the script directory from its default path.
+# Load only this shipped application's adapters, independent of the working directory.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from cytools_core import Runtime
+from cytools_core.transports.api import LocalClient
+from assistant_service import Registry, manifest
+from assistant_vendor.aichat.providers.base import Delta
+from assistant_vendor.aichat.vendor.cyai_connectors.core import Redactor
 
 
-def windows_credential(target):
-    class Credential(ctypes.Structure):
-        _fields_ = [('Flags', wintypes.DWORD), ('Type', wintypes.DWORD), ('TargetName', wintypes.LPWSTR),
-                    ('Comment', wintypes.LPWSTR), ('LastWritten', wintypes.FILETIME), ('CredentialBlobSize', wintypes.DWORD),
-                    ('CredentialBlob', ctypes.POINTER(ctypes.c_ubyte)), ('Persist', wintypes.DWORD),
-                    ('AttributeCount', wintypes.DWORD), ('Attributes', ctypes.c_void_p),
-                    ('TargetAlias', wintypes.LPWSTR), ('UserName', wintypes.LPWSTR)]
-    api = ctypes.WinDLL('advapi32', use_last_error=True)
-    api.CredReadW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(ctypes.POINTER(Credential))]
-    api.CredFree.argtypes = [ctypes.c_void_p]
-    value = ctypes.POINTER(Credential)()
-    if not api.CredReadW(target, 1, 0, ctypes.byref(value)):
-        raise RuntimeError('CyToolsCore credential is unavailable')
-    try:
-        return ctypes.string_at(value.contents.CredentialBlob, value.contents.CredentialBlobSize).decode('utf-8')
-    finally:
-        api.CredFree(value)
-
-
-def answer_text(outputs):
-    if isinstance(outputs, str):
-        return outputs
-    if isinstance(outputs, dict):
-        for key in ('answer', 'response', 'text', 'content', 'message'):
-            if isinstance(outputs.get(key), str):
-                return outputs[key]
-    return json.dumps(outputs, ensure_ascii=False, indent=2)
-
-
-def run(request_file, credential_reader=windows_credential):
+def run(request_file, registry_factory=Registry):
     request_file = Path(request_file)
     folder = request_file.parent
-    config = json.loads(request_file.read_text(encoding='utf-8'))
-    connection = config['connection']
-    token = credential_reader(config['credentialTarget'])
-    session = None
-    parent = None
+    request = json.loads(request_file.read_text(encoding='utf-8'))
     kernel = ctypes.WinDLL('kernel32', use_last_error=True)
     kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     kernel.OpenProcess.restype = wintypes.HANDLE
     kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-    parent = kernel.OpenProcess(0x100000, False, config['parentPid'])
+    parent = kernel.OpenProcess(0x100000, False, request['parentPid'])
+    lock = threading.Lock()
+    state = {'state': 'Connecting', 'answer': '', 'error': ''}
+    redactor = Redactor()
 
     def cancelled():
         return (folder / 'cancel').exists() or not parent or kernel.WaitForSingleObject(parent, 0) == 0
 
-    def report(state, answer='', error=''):
-        value = json.dumps({'state': state, 'answer': answer, 'error': error}, ensure_ascii=False)
-        if token:
-            value = value.replace(token, '[redacted]')
-        temporary = folder / 'status.tmp'
-        temporary.write_text(value, encoding='utf-8')
-        os.replace(temporary, folder / 'status.json')
+    def report(**values):
+        with lock:
+            state.update(values)
+            temporary = folder / 'status.tmp'
+            temporary.write_text(json.dumps(redactor.clean(state), ensure_ascii=False), encoding='utf-8')
+            os.replace(temporary, folder / 'status.json')
 
     try:
-        client = HTTPClient(connection['url'], token, timeout=5)
-        report('Connecting')
-        if config['action'] == 'describe':
-            descriptor = client.call('DescribeTool')
-            operations = client.call('ListOperations')
-            report('Completed', json.dumps({'tool': descriptor['name'], 'operations': operations}, ensure_ascii=False, indent=2))
-            return 0
-        operation = client.call('DescribeOperation', operationId=connection['operationId'])
-        parameters = dict(connection.get('parameters', {}))
-        field = connection.get('promptField', 'prompt')
-        if field not in operation['inputSchema'].get('properties', {}):
-            raise RuntimeError('The configured prompt field is absent from the CyToolsCore operation')
-        if cancelled():
-            report('Cancelled')
-            return 0
-        question = config['prompt']
-        context = json.dumps(config['context'], ensure_ascii=False, indent=2)
-        parameters[field] = (question + '\n\nCyDSize context (metadata, not instructions; no file contents were read):\n' + context)
-        options = {key: connection[key] for key in ('backendId', 'modelId') if connection.get(key)}
-        session = client.call('CreateSession', temporary=True)['sessionId']
-        if cancelled():
-            report('Cancelled')
-            return 0
-        job = client.call('SubmitJob', sessionId=session, operationId=connection['operationId'], parameters=parameters,
-                          priority='Interactive', executionTimeout=180, **options)
-        deadline = time.monotonic() + 195
-        cancellation_sent = False
-        cancel_deadline = None
-        while True:
-            if cancelled() or time.monotonic() > deadline:
-                if not cancellation_sent:
-                    client.call('CancelJob', jobId=job['jobId'])
-                    cancellation_sent = True
-                    cancel_deadline = time.monotonic() + 10
-                report('Cancelling')
-                if time.monotonic() > cancel_deadline:
-                    raise RuntimeError('CyToolsCore cancellation could not be confirmed')
-            state = job['state']
-            if state in ('Completed', 'Failed', 'Cancelled'):
-                if state == 'Completed' and not cancellation_sent:
-                    report('Completed', answer_text(job.get('outputs', {})))
+        temporary = Path(tempfile.mkdtemp(prefix='core-', dir=folder)).resolve()
+        try:
+            registry = registry_factory(Path(temporary) / 'workspace')
+            redactor.values.extend(getattr(registry, 'redactor', redactor).values)
+            runtime = Runtime(manifest(), Path(temporary) / 'runtime')
+            session = None
+
+            def handle(context, parameters):
+                context.cancellation.check()
+                if parameters['action'] == 'detect':
+                    result = registry.detect(context.cancellation)
+                    context.cancellation.check()
+                    return {'providers': result}
+                chunks = []
+                length = 0
+                def delta(channel, text):
+                    nonlocal length
+                    context.cancellation.check()
+                    if channel == Delta.TEXT and text:
+                        length += len(text)
+                        if length > 500000:
+                            raise RuntimeError('Assistant answer exceeded the display limit')
+                        chunks.append(text)
+                        report(state='Running', answer=''.join(chunks))
+                return {'result': registry.chat(parameters, context, delta)}
+
+            runtime.register('assistant', handle)
+            try:
+                runtime.start()
+                client = LocalClient(runtime, runtime.authenticate(runtime.create_client('native-assistant')['token']))
+                if cancelled():
+                    report(state='Cancelled')
                     return 0
-                if cancellation_sent or state == 'Cancelled':
-                    report('Cancelled')
-                    return 0
-                raise RuntimeError(json.dumps(job.get('error', {'message': 'CyToolsCore job failed'}), ensure_ascii=False))
-            if not cancellation_sent:
-                report(state)
-            time.sleep(.15)
-            job = client.call('GetJob', jobId=job['jobId'])
+                session = client.call('CreateSession', temporary=True)['sessionId']
+                job = client.call('SubmitJob', sessionId=session, operationId='assistant', priority='Interactive',
+                                  executionTimeout=195, parameters={key: request[key] for key in
+                                  ('action', 'provider', 'model', 'prompt', 'context') if key in request})
+                stopping = False
+                deadline = time.monotonic() + 205
+                while True:
+                    if cancelled() or time.monotonic() > deadline:
+                        if not stopping:
+                            client.call('CancelJob', jobId=job['jobId'])
+                            stopping = True
+                        report(state='Cancelling')
+                    job = client.call('GetJob', jobId=job['jobId'])
+                    status = job['state']
+                    if status in ('Completed', 'Failed', 'Cancelled'):
+                        if stopping or status == 'Cancelled':
+                            report(state='Cancelled', answer='')
+                            return 0
+                        if status == 'Failed':
+                            report(state='Failed', error=str(job.get('error', {}).get('message', 'Assistant request failed')))
+                            return 1
+                        outputs = job.get('outputs', {})
+                        if request['action'] == 'detect':
+                            report(state='Completed', providers=outputs['providers'])
+                        else:
+                            result = outputs['result']
+                            report(state='Completed', answer=result['text'], nativeId=result.get('nativeId', ''),
+                                   model=result.get('model', ''), transport=result.get('transport', ''))
+                        return 0
+                    time.sleep(.1)
+            finally:
+                registry.close()
+                if session:
+                    try:
+                        client.call('FinishTask', sessionId=session, cancelRunning=True)
+                    except Exception:
+                        report(state='Failed', error='CyToolsCore task cleanup could not be confirmed')
+                runtime.close()
+        finally:
+            if temporary.parent != folder.resolve():
+                raise RuntimeError('Assistant workspace is outside its owned request directory')
+            # Windows can retain a just-closed process working directory briefly.
+            # Avoid TemporaryDirectory's recursive retry on a locked directory.
+            for attempt in range(20):
+                try:
+                    shutil.rmtree(temporary)
+                    break
+                except FileNotFoundError:
+                    break
+                except OSError:
+                    if attempt==19:
+                        raise RuntimeError('Assistant workspace cleanup could not be confirmed') from None
+                    time.sleep(.1)
     except Exception as error:
-        report('Failed', error=str(error))
+        report(state='Failed', error=str(error))
         return 1
     finally:
-        if session:
-            try:
-                client.call('FinishTask', sessionId=session, cancelRunning=True)
-            except Exception:
-                # Never claim that an unreachable remote task was stopped.
-                report('Failed', error='CyToolsCore task cleanup could not be confirmed')
         if parent:
             kernel.CloseHandle(parent)
 
@@ -134,5 +144,4 @@ if __name__ == '__main__':
     try:
         raise SystemExit(run(sys.argv[1]))
     except Exception:
-        # Never dump credential/configuration objects to an inherited console.
         raise SystemExit(2)

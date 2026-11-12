@@ -96,6 +96,24 @@ void register_language() {
         {"Matching size", "Taille correspondante"}, {"Percentage denominator", "Dénominateur des pourcentages"},
         {"Windows properties", "Propriétés Windows"}, {"Could not open Windows properties", "Impossible d’ouvrir les propriétés Windows"},
         {"Ask AI", "Demander à l’IA"}, {"CyToolsCore assistant connection", "Connexion de l’assistant CyToolsCore"},
+        {"Provider", "Fournisseur"}, {"AI providers", "Fournisseurs IA"}, {"Model", "Modèle"}, {"Connection", "Connexion"}, {"Version", "Version"},
+        {"Detect again", "Détecter à nouveau"}, {"Detecting providers", "Détection des fournisseurs…"}, {"Provider default", "Défaut du fournisseur"},
+        {"Connected", "Connecté"}, {"Installed", "Installé"}, {"Executable Missing", "Client non installé"}, {"Error", "Erreur"},
+        {"Authentication Required", "Connexion au compte requise"}, {"NotConfigured", "Non configuré"}, {"No models available", "Aucun modèle disponible"},
+        {"Installed; sign-in checked on send", "Installé ; connexion vérifiée à l’envoi"},
+        {"Uses the model already configured in the provider.", "Utilise le modèle déjà configuré chez le fournisseur."},
+        {"Installed clients and existing sign-ins are detected automatically, as in CyAIChat. CyToolsCore runs the tasks internally.", "Les clients installés et leurs connexions sont détectés automatiquement, comme dans CyAIChat. CyToolsCore gère les tâches en interne."},
+        {"API key (only for this API provider)", "Clé API (uniquement pour ce fournisseur API)"}, {"Save API key", "Enregistrer la clé API"},
+        {"Existing environment keys are reused. New keys stay in Windows Credential Manager.", "Les clés d’environnement existantes sont réutilisées. Les nouvelles clés restent dans le Gestionnaire d’identifiants Windows."},
+        {"Uses the account already signed in to the installed client. No API key or server URL is required.", "Utilise le compte déjà connecté dans le client installé. Aucune clé API ni URL de serveur n’est nécessaire."},
+        {"Provider help", "Aide du fournisseur"}, {"Cannot load assistant preferences", "Impossible de charger les préférences IA"},
+        {"Cannot save assistant preferences", "Impossible d’enregistrer les préférences IA"}, {"Select an API provider first", "Sélectionnez d’abord un fournisseur API"},
+        {"Cannot save provider API key", "Impossible d’enregistrer la clé API du fournisseur"}, {"Choose an available assistant provider", "Choisissez un fournisseur IA disponible"},
+        {"Cannot isolate assistant process", "Impossible d’isoler le processus de l’assistant"},
+        {"Assistant answer exceeded the display limit", "La réponse de l’assistant dépasse la limite d’affichage"},
+        {"Unknown assistant provider", "Fournisseur IA inconnu"}, {"Assistant request failed", "La demande à l’assistant a échoué"},
+        {"Assistant workspace cleanup could not be confirmed", "Le nettoyage de l’espace de travail de l’assistant n’a pas pu être confirmé"},
+        {"Assistant workspace is outside its owned request directory", "L’espace de travail de l’assistant est hors du répertoire de sa demande"},
         {"CyToolsCore URL", "URL CyToolsCore"}, {"Client token", "Jeton du client"}, {"Operation ID", "Identifiant de l’opération"},
         {"Prompt field", "Champ de la demande"}, {"Advanced operation parameters", "Paramètres avancés de l’opération"},
         {"Backend ID (optional)", "Identifiant du backend (facultatif)"}, {"Model ID (optional)", "Identifiant du modèle (facultatif)"},
@@ -183,8 +201,8 @@ Application::Application(HWND window, bool capture, const std::filesystem::path&
     cyui::apply(config); cyui::setLocale(language_.c_str()); cyui::loadFonts();
     app_ui::readable_palette();
     set_language(language_);
-    assistant_=std::make_unique<AssistantCore>();
-    assistant_config_=!assistant_->configured();
+    assistant_=std::make_unique<AssistantCore>(capture_);
+    assistant_config_=false;
     ImGui::GetStyle().FontScaleMain = text_scale_;
     if (path_[0] == 0 && !drives_.empty()) strcpy_s(path_.data(), path_.size(), drives_[0].path.c_str());
     if(!assistant_window_)trash_=std::make_unique<TrashQueue>(history_directory.empty()?platform::executable_directory()/L"data"/(capture?L"capture-trash":L"trash"):history_directory);
@@ -334,7 +352,7 @@ void Application::sidebar() {
     if (cyui::sidebarItem(cyui::icon::settings, trLabel("Options").c_str(), page_ == 4)) page_ = 4;
     if (cyui::sidebarItem(cyui::icon::code, trLabel("MCP / SDK").c_str(), page_ == 5)) page_ = 5;
     if (cyui::sidebarItem(cyui::icon::help, trLabel("Documentation").c_str(), false)) help();
-    cyui::space(8); ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("v0.2.6  /  %s", translated("Portable / local"));
+    cyui::space(8); ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("v0.2.7  /  %s", translated("Portable / local"));
 }
 void Application::toolbar() {
     cyui::ScopedVar padding(ImGuiStyleVar_WindowPadding, cyui::dp(8, 7));
@@ -809,7 +827,7 @@ void Application::options() {
         ImGui::PushTextWrapPos(0);cyui::textFaint("%s",translated("CyDSize get starts a scan from a folder, drive or folder background. On Windows 11, use Show more options."));ImGui::PopTextWrapPos();cyui::endSection();
     }
     if(cyui::beginSection(translated("Licenses"))){
-        ImGui::TextUnformatted("CyDSize 0.2.6 - GPL-3.0-only\nCopyright (C) 2026 CyDSize contributors");
+        ImGui::TextUnformatted("CyDSize 0.2.7 - GPL-3.0-only\nCopyright (C) 2026 CyDSize contributors");
         ImGui::PushTextWrapPos(0);cyui::textDim("%s",translated("You may redistribute and modify CyDSize under GPLv3. This software comes with no warranty."));ImGui::PopTextWrapPos();
         if(cyui::button(trLabel("Open application license").c_str()))ShellExecuteW(window_,L"open",(platform::executable_directory()/L"licenses"/L"CyDSize-GPL-3.0.txt").c_str(),nullptr,nullptr,SW_SHOWNORMAL);
         cyui::space(8);
@@ -894,7 +912,8 @@ void Application::load_configuration() {
 
 #ifdef CYDSIZE_UI_PREVIEW
 nlohmann::json Application::preview_diagnostics() {
-    nlohmann::json value={{"theme",theme_},{"percentageBase",percentage_base_},{"assistantWindow",assistant_window_},{"assistantConfigured",assistant_->configured()}};
+    nlohmann::json value={{"theme",theme_},{"percentageBase",percentage_base_},{"assistantWindow",assistant_window_},{"assistantConfigured",assistant_->configured()},
+        {"assistantProviders",assistant_->providers.size()},{"assistantProvider",assistant_->provider},{"assistantState",assistant_->state},{"assistantError",assistant_->error},{"assistantAnswer",assistant_->answer}};
     double text_contrast=21,map_contrast=21,semantic_contrast=21;const auto& palette=cyui::palette();
     for(auto text:{palette.text,palette.textDim,palette.textFaint})for(auto bg:{palette.bg0,palette.bg1,palette.bg2,palette.bg3,palette.bg4,palette.bg5})text_contrast=std::min(text_contrast,app_ui::contrast(text,bg));
     for(int id=0;id<128;++id)for(float opacity:{.58f,.8f}){const auto fill=cyui::mix(palette.bg1,cyui::categorical(id%12),opacity);map_contrast=std::min(map_contrast,app_ui::contrast(app_ui::text_on(fill),fill));}

@@ -18,3 +18,7 @@ runtime's Lib/site-packages/*.dist-info directories. CyUI loads Windows
 interface fonts from the operating system; these fonts are not redistributed.
 
 Exact source revisions are recorded in dependencies.lock.json in the source project.
+
+The AI assistant includes a pinned subset of CyTools AIChat (GPL-3.0-only, Cyberalien): provider contracts, CLI/HTTP adapters and its vendored cyai_connectors. Full license: CyTools-AIChat-GPL-3.0.txt. Source revision and exact copied-file hashes: app/assistant_vendor/SOURCE.json. The connector library is distributed under the enclosing AIChat project license; no separate MIT license is asserted. CLI programs, model weights and the complete AIChat application are not redistributed.
+
+HTTPX 0.28.1 (BSD-3-Clause, Encode OSS Ltd) is used by the optional AI HTTP providers. Full text: HTTPX-BSD-3-Clause.txt; source: https://github.com/encode/httpx. Its dependencies retain their full license metadata in the bundled Python runtime.

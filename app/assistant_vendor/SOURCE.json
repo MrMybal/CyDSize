@@ -1,0 +1,29 @@
+{
+  "repository": "https://github.com/MrMybal/CyTools_AIChat",
+  "revision": "760eea75b621db2c6201d820de95cfe43f9f7190",
+  "license": "GPL-3.0-only",
+  "copyright": "Cyberalien",
+  "files": {
+    "providers/base.py": "def0468f7e5c95711a17336dc9e3991befd11875d9e61de4a8400099634f7b1e",
+    "providers/agentcli.py": "f79dc5ac89857367c3430ea05bcc3836bd05c40db09124a7af33152f1ef4d2e9",
+    "providers/httpchat.py": "6a896a2513a7e81b53136ff3485e81c15247da92197eca79d2d65097166f00b5",
+    "vendor/cyai_connectors/cli.py": "1267d96e16d02cf6e080493f3d32bd1b71cca2757e18eb0d4f32d83c1e149603",
+    "vendor/cyai_connectors/codex.py": "d69c3bfbb95aba450e81caf8dfb2e9e3d234ee630c483bb2fee2276a4ef16fa3",
+    "vendor/cyai_connectors/core.py": "b6d7b9e3543ade9afb99fd949057365e0bd38004ff595e0cfab7a46f90b8742c",
+    "vendor/cyai_connectors/process.py": "aee52ae96f451f97764dc120be25c3a0b63f282b1f77407e0440e376e88657e9",
+    "vendor/cyai_connectors/registry.py": "6e0e863e6f11e6e82a53bb0fef885568616ae9a4806b0247ce50814862865b74",
+    "vendor/cyai_connectors/__init__.py": "52fe2fd39d01fcd971e464a696b007fed05cf0e3cc8ef67e9941ea9c2288db01",
+    "vendor/cyai_connectors/descriptors/anthropic.json": "81ef70a835e4c3080410bf70dbe23ac25f48218fd8a21f7ce5a07c85e379ba8e",
+    "vendor/cyai_connectors/descriptors/antigravity.json": "92adf6ee10c8030389e39253a51c311dda31178193edd3e173455d3399285447",
+    "vendor/cyai_connectors/descriptors/claude-code.json": "afac52856395371b7569ac07e9feed73c70ec8fe67e8c5a1bbb18aff06d1c4f2",
+    "vendor/cyai_connectors/descriptors/codebuddy.json": "1293ed3fefd21d38a5c2000c0861bec8b48e91882188ea799d8153b4caef909e",
+    "vendor/cyai_connectors/descriptors/codex.json": "4757e778c28238d197765917c9fa61d8b4a300050ede5037ea4a1b651fa71a57",
+    "vendor/cyai_connectors/descriptors/command-code.json": "0fe2fd6fed02b256ea04cd7023cf9166c18dcd5949c198754bd743955abd381b",
+    "vendor/cyai_connectors/descriptors/devin.json": "9b3e2d41b523a8a9151bb86ea10ddaf92956dbdf44f596a0d713c9c0115393ef",
+    "vendor/cyai_connectors/descriptors/local.json": "f2dbcabf3a3ae40f3721dc5a496ffaf80ef64691668ef922e7512697981e0245",
+    "vendor/cyai_connectors/descriptors/ollama.json": "f8bcac1780682fa720cb41b47dbb04b76d87a1575954eef3f3ba1413403bf7db",
+    "vendor/cyai_connectors/descriptors/opencode.json": "c0c3808067fcf817dfe74996ff722d5cc03867a1d39389704697871e8a076771",
+    "vendor/cyai_connectors/descriptors/openrouter.json": "2460c980d12d1cf0bfb48af1c52e419246831d79bad21a7f495d13442c54dcb3"
+  },
+  "scope": "Unmodified provider contracts, CLI/HTTP adapters and their vendored connector library. Product adapters and credentials live outside these files."
+}
