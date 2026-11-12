@@ -4,7 +4,7 @@ title: Welcome to CyDSize
 description: Find the folders and files taking up space on your Windows drives.
 section: Guides
 order: 0
-revision: 5
+revision: 6
 ---
 
 ## Your disk at a glance {#getting-started}
@@ -24,6 +24,12 @@ Choose **Tree** to expand folders with their arrows, or **Folder view** to see o
 
 In **File types**, search extensions and check several types to combine them. Double-click a type, or click **Show files**, to open the explorer with the selected types. **Reset filters** clears the type selection and name search. Matching files retain their ancestor folders in the tree. Right-click a row for path copying, Windows Explorer navigation, folder exploration and recycling actions. **Scan / Stop** stays in the same place in the top bar and always controls scanning.
 
+Folders have a filled yellow folder icon; files have a blue page icon with a folded corner. All selected rows use the accent color in their share bars and an outline on their map tiles. Percentages appear beside the bars on a solid background. Map text adapts to the tile background across the five themes.
+
+Use **Percentage base** above the list to choose **Filtered contents** (the default), **Whole folder** or **Entire scan**. The denominator is displayed beside the choice and is remembered. See [Understanding sizes](doc:sizes#map) for the counting rules.
+
+Right-click a file, folder or map tile and choose **Windows properties** to open the native Windows dialog, or press Alt+Enter. **Ask AI** opens a separate window with the item's exact path and scan metadata. It uses the saved CyToolsCore connection; if none is configured, that window opens **MCP / SDK** configuration and keeps the selected context. See [Assistant configuration](doc:automation#assistant).
+
 The one-line status bar at the bottom shows the scan state, logical total, file/folder counts and duration. An error count opens **Scan issues**. The folder currently being scanned appears in the remaining space or its tooltip.
 
 **Space map** and **Details** are toggle tabs above the list. Both panels start hidden to give the list all available space. Click either tab to show/hide its panel, or use the panel's close button. The choice is saved in your preferences. **Details** shows the selected item's size, path and descendant counts.
@@ -41,6 +47,7 @@ Read [Scanning](doc:scanning) for progress and access errors, and [Understanding
 | Ctrl+E | Export the completed or stopped scan as CSV |
 | Alt+Up | Return to the parent folder in the explorer |
 | Alt+Left | Return to the previously visited folder |
+| Alt+Enter | Open Windows properties for the selected item |
 | F1 | Open this manual |
 | Ctrl+click / Shift+click | Toggle selection / select a visible range |
 | Ctrl+A | Select current tree rows or the largest-files list |

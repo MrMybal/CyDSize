@@ -16,27 +16,28 @@
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
+#include <fstream>
 
 using Microsoft::WRL::ComPtr;
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 namespace {
 ComPtr<ID3D11Device> device;
-ComPtr<ID3D11DeviceContext> context;
+ComPtr<ID3D11DeviceContext> device_context;
 ComPtr<IDXGISwapChain> swap_chain;
-ComPtr<ID3D11RenderTargetView> target;
+ComPtr<ID3D11RenderTargetView> render_target_view;
 UINT resize_width=0,resize_height=0;
 bool capture_mode=false;
 bool create_target() {
     ComPtr<ID3D11Texture2D> back;
-    return SUCCEEDED(swap_chain->GetBuffer(0,IID_PPV_ARGS(&back))) && SUCCEEDED(device->CreateRenderTargetView(back.Get(),nullptr,&target));
+    return SUCCEEDED(swap_chain->GetBuffer(0,IID_PPV_ARGS(&back))) && SUCCEEDED(device->CreateRenderTargetView(back.Get(),nullptr,&render_target_view));
 }
 bool create_device(HWND window) {
     DXGI_SWAP_CHAIN_DESC desc{};
     desc.BufferCount=2;desc.BufferDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
     desc.OutputWindow=window;desc.SampleDesc.Count=1;desc.Windowed=TRUE;desc.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
     const D3D_FEATURE_LEVEL levels[]={D3D_FEATURE_LEVEL_11_0,D3D_FEATURE_LEVEL_10_0};D3D_FEATURE_LEVEL level;
-    auto result=D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,0,levels,2,D3D11_SDK_VERSION,&desc,&swap_chain,&device,&level,&context);
-    if(FAILED(result))result=D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_WARP,nullptr,0,levels,2,D3D11_SDK_VERSION,&desc,&swap_chain,&device,&level,&context);
+    auto result=D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,0,levels,2,D3D11_SDK_VERSION,&desc,&swap_chain,&device,&level,&device_context);
+    if(FAILED(result))result=D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_WARP,nullptr,0,levels,2,D3D11_SDK_VERSION,&desc,&swap_chain,&device,&level,&device_context);
     return SUCCEEDED(result)&&create_target();
 }
 ComPtr<ID3D11ShaderResourceView> load_logo(HINSTANCE instance) {
@@ -75,11 +76,11 @@ bool save_capture(const std::filesystem::path& path) {
     if(FAILED(swap_chain->GetBuffer(0,IID_PPV_ARGS(&back))))return false;
     D3D11_TEXTURE2D_DESC desc{};back->GetDesc(&desc);desc.Usage=D3D11_USAGE_STAGING;desc.BindFlags=0;desc.CPUAccessFlags=D3D11_CPU_ACCESS_READ;desc.MiscFlags=0;
     if(FAILED(device->CreateTexture2D(&desc,nullptr,&staging)))return false;
-    context->CopyResource(staging.Get(),back.Get());
-    D3D11_MAPPED_SUBRESOURCE mapped{};if(FAILED(context->Map(staging.Get(),0,D3D11_MAP_READ,0,&mapped)))return false;
+    device_context->CopyResource(staging.Get(),back.Get());
+    D3D11_MAPPED_SUBRESOURCE mapped{};if(FAILED(device_context->Map(staging.Get(),0,D3D11_MAP_READ,0,&mapped)))return false;
     std::vector<BYTE> pixels(static_cast<std::size_t>(desc.Width)*desc.Height*4);
     for(UINT y=0;y<desc.Height;++y)memcpy(pixels.data()+static_cast<std::size_t>(y)*desc.Width*4,static_cast<BYTE*>(mapped.pData)+static_cast<std::size_t>(y)*mapped.RowPitch,static_cast<std::size_t>(desc.Width)*4);
-    context->Unmap(staging.Get(),0);
+    device_context->Unmap(staging.Get(),0);
     ComPtr<IWICImagingFactory> factory;ComPtr<IWICStream> stream;ComPtr<IWICBitmapEncoder> encoder;ComPtr<IWICBitmapFrameEncode> frame;
     if(FAILED(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&factory)))||FAILED(factory->CreateStream(&stream)))return false;
     if(FAILED(stream->InitializeFromFilename(path.c_str(),GENERIC_WRITE))||FAILED(factory->CreateEncoder(GUID_ContainerFormatPng,nullptr,&encoder))||FAILED(encoder->Initialize(stream.Get(),WICBitmapEncoderNoCache)))return false;
@@ -104,13 +105,21 @@ LRESULT WINAPI window_proc(HWND window,UINT message,WPARAM wparam,LPARAM lparam)
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     int count=0;wchar_t** args=CommandLineToArgvW(GetCommandLineW(),&count);
-    std::filesystem::path scan_path,capture_path,history_directory,initial_folder;std::string language,theme,view,types;int page=0;
+    std::filesystem::path scan_path,capture_path,history_directory,initial_folder,assistant_context;std::string language,theme,view,types,percentage_base;int page=0;
     int explorer_menu=0;
+#ifdef CYDSIZE_UI_PREVIEW
+    std::string preview_selection;
+#endif
     bool show_map=false,show_details=false,panels_requested=false;
     int capture_width=1440,capture_height=940;
     for(int i=1;i<count;++i){
         const std::wstring option(args[i]);
         if(i+1<count&&option==L"--scan")scan_path=args[++i];
+#ifdef CYDSIZE_UI_PREVIEW
+        else if(i+1<count&&option==L"--capture-select")preview_selection=cydsize::utf8(args[++i]);
+#endif
+        else if(i+1<count&&option==L"--assistant-context")assistant_context=args[++i];
+        else if(i+1<count&&option==L"--percentage-base")percentage_base=cydsize::utf8(args[++i]);
         else if(i+1<count&&option==L"--view")view=cydsize::utf8(args[++i]);
         else if(i+1<count&&option==L"--filter-types")types=cydsize::utf8(args[++i]);
         else if(i+1<count&&option==L"--open-folder")initial_folder=args[++i];
@@ -143,38 +152,47 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     wc.hIcon=static_cast<HICON>(LoadImageW(instance,MAKEINTRESOURCEW(101),IMAGE_ICON,GetSystemMetrics(SM_CXICON),GetSystemMetrics(SM_CYICON),0));
     wc.hIconSm=static_cast<HICON>(LoadImageW(instance,MAKEINTRESOURCEW(101),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),0));
     RegisterClassExW(&wc);
-    RECT rect{0,0,capture_mode?capture_width:1440,capture_mode?capture_height:940};AdjustWindowRectEx(&rect,WS_OVERLAPPEDWINDOW,FALSE,0);
+    RECT rect{0,0,capture_mode?capture_width:assistant_context.empty()?1440:1040,capture_mode?capture_height:assistant_context.empty()?940:820};AdjustWindowRectEx(&rect,WS_OVERLAPPEDWINDOW,FALSE,0);
     HWND window=CreateWindowW(wc.lpszClassName,L"CyDSize - Disk Space Analyzer",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,rect.right-rect.left,rect.bottom-rect.top,nullptr,nullptr,instance,nullptr);
     if(!window||!create_device(window)){
         MessageBoxW(nullptr,language=="fr"?L"Impossible d’initialiser Direct3D 11.":L"Cannot initialize Direct3D 11.",L"CyDSize",MB_OK|MB_ICONERROR);if(window)DestroyWindow(window);if(SUCCEEDED(com))CoUninitialize();return 1;
     }
     if(!capture_mode){ShowWindow(window,show);UpdateWindow(window);}
     IMGUI_CHECKVERSION();ImGui::CreateContext();auto& io=ImGui::GetIO();io.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard;io.IniFilename=nullptr;
-    ImGui_ImplWin32_Init(window);ImGui_ImplDX11_Init(device.Get(),context.Get());
+    ImGui_ImplWin32_Init(window);ImGui_ImplDX11_Init(device.Get(),device_context.Get());
     int exit_code=0;
     try {
         auto logo = load_logo(instance);
-        Application app(window,capture_mode,history_directory);
+        Application app(window,capture_mode,history_directory,!assistant_context.empty());
+        if(!assistant_context.empty())app.load_assistant_context(assistant_context);
         if(!language.empty())app.set_language(language);if(!theme.empty())app.set_theme(theme);
         if(!logo)throw std::runtime_error("Cannot load application logo");
         app.set_logo(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(logo.Get())));
         if(panels_requested)app.set_panels(show_map,show_details);
-        if(!scan_path.empty())app.scan(scan_path);
+        if(!scan_path.empty()&&assistant_context.empty())app.scan(scan_path);
         if(!view.empty())app.set_explorer_mode(view=="folder");
         app.set_type_filters(types);app.set_initial_folder(initial_folder);
+        if(!percentage_base.empty())app.set_percentage_base(percentage_base=="scan"?2:percentage_base=="folder"?1:0);
         app.set_page(page);
+#ifdef CYDSIZE_UI_PREVIEW
+        app.preview_select(preview_selection);
+#endif
         bool done=false;int stable_frames=0;const auto began=std::chrono::steady_clock::now();
         while(!done){
             MSG message;while(PeekMessageW(&message,nullptr,0,0,PM_REMOVE)){TranslateMessage(&message);DispatchMessageW(&message);if(message.message==WM_QUIT)done=true;}if(done)break;
-            if(resize_width&&resize_height){target.Reset();if(FAILED(swap_chain->ResizeBuffers(0,resize_width,resize_height,DXGI_FORMAT_UNKNOWN,0))||!create_target())throw std::runtime_error("Cannot resize Direct3D surface");resize_width=resize_height=0;}
+            if(resize_width&&resize_height){render_target_view.Reset();if(FAILED(swap_chain->ResizeBuffers(0,resize_width,resize_height,DXGI_FORMAT_UNKNOWN,0))||!create_target())throw std::runtime_error("Cannot resize Direct3D surface");resize_width=resize_height=0;}
             if(!capture_mode&&IsIconic(window)){Sleep(30);continue;}
             ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();app.draw();ImGui::Render();
-            auto* render_target=target.Get();context->OMSetRenderTargets(1,&render_target,nullptr);
-            const auto clear=cyui::vec(cyui::palette().bg0);const float color[]={clear.x,clear.y,clear.z,clear.w};context->ClearRenderTargetView(target.Get(),color);
+            auto* render_target=render_target_view.Get();device_context->OMSetRenderTargets(1,&render_target,nullptr);
+            const auto clear=cyui::vec(cyui::palette().bg0);const float color[]={clear.x,clear.y,clear.z,clear.w};device_context->ClearRenderTargetView(render_target_view.Get(),color);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
             if(capture_mode){
                 stable_frames=app.scanning()?0:stable_frames+1;
-                if(stable_frames>=30){if(!save_capture(capture_path))exit_code=2;done=true;}
+                if(stable_frames>=30){if(!save_capture(capture_path))exit_code=2;
+#ifdef CYDSIZE_UI_PREVIEW
+                    std::ofstream diagnostics(history_directory/L"capture-diagnostics.json");diagnostics<<app.preview_diagnostics().dump(2);
+#endif
+                    done=true;}
                 if(std::chrono::duration<double>(std::chrono::steady_clock::now()-began).count()>120){exit_code=3;done=true;}
             }
             const auto present=swap_chain->Present(capture_mode?0:1,0);
@@ -183,7 +201,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
         }
     }catch(const std::exception& e){if(!capture_mode)MessageBoxW(window,cydsize::from_utf8(app_locale::message(e.what())).c_str(),L"CyDSize",MB_OK|MB_ICONERROR);exit_code=1;}
     ImGui_ImplDX11_Shutdown();ImGui_ImplWin32_Shutdown();ImGui::DestroyContext();
-    target.Reset();swap_chain.Reset();context.Reset();device.Reset();DestroyWindow(window);UnregisterClassW(wc.lpszClassName,instance);
+    render_target_view.Reset();swap_chain.Reset();device_context.Reset();device.Reset();DestroyWindow(window);UnregisterClassW(wc.lpszClassName,instance);
     if(wc.hIcon)DestroyIcon(wc.hIcon);if(wc.hIconSm)DestroyIcon(wc.hIconSm);
     if(SUCCEEDED(com))CoUninitialize();return exit_code;
 }

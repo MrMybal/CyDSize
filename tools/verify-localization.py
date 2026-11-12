@@ -5,8 +5,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 STRING = r'"(?:\\.|[^"\\])*"'
-sources = {name: (ROOT / 'src' / name).read_text(encoding='utf-8')
-           for name in ('app.cpp', 'trash_ui.cpp', 'main.cpp', 'scanner.cpp', 'trash.cpp', 'report.cpp')}
+sources = {path.name: path.read_text(encoding='utf-8') for path in (ROOT/'src').glob('*.cpp') if path.name!='cli.cpp'}
 catalog = {}
 for text in sources.values():
     for block in re.findall(r'registerTranslations\("fr",\s*\{(.*?)\}\s*\);', text, re.S):
@@ -17,8 +16,8 @@ for text in sources.values():
             catalog[key] = value
 required = set()
 for name, text in sources.items():
-    if name in ('app.cpp', 'trash_ui.cpp'):
-        required.update(json.loads(value) for value in re.findall(r'\b(?:translated|trLabel|tr|t)\(\s*(' + STRING + r')', text))
+    if name in ('app.cpp', 'trash_ui.cpp', 'assistant_ui.cpp'):
+        required.update(json.loads(value) for value in re.findall(r'\b(?:translated|trLabel|tr|t|label)\(\s*(' + STRING + r')', text))
     required.update(json.loads(value).rstrip() for value in re.findall(r'throw std::\w+\(\s*(' + STRING + r')', text))
     if name == 'trash.cpp':
         required.update(json.loads(value) for value in re.findall(r'check\([^;\n]+,\s*(' + STRING + r')\)', text))

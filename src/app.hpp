@@ -9,10 +9,11 @@
 #include <memory>
 #include <optional>
 #include "explorer_model.hpp"
+#include "assistant_core.hpp"
 
 class Application {
 public:
-    explicit Application(HWND window, bool capture = false, const std::filesystem::path& history_directory = {});
+    explicit Application(HWND window, bool capture = false, const std::filesystem::path& history_directory = {}, bool assistant_window = false);
     ~Application();
     void draw();
     void scan(const std::filesystem::path& path);
@@ -22,6 +23,12 @@ public:
     void set_logo(ImTextureID texture) { logo_ = texture; }
     void set_explorer_mode(bool folders) { folder_view_ = folders; rows_dirty_ = true; }
     void set_type_filters(const std::string& types);
+    void set_percentage_base(int value) { percentage_base_=std::clamp(value,0,2);sorted_.clear();rows_dirty_=true;map_scope_=cydsize::no_node; }
+    void load_assistant_context(const std::filesystem::path& path);
+#ifdef CYDSIZE_UI_PREVIEW
+    void preview_select(const std::string& names) { preview_selection_=names; }
+    nlohmann::json preview_diagnostics();
+#endif
     void set_initial_folder(const std::filesystem::path& path) { initial_folder_ = path; }
     void set_panels(bool map, bool details) { show_map_ = map; show_details_ = details; }
     void set_page(int page) { page_ = page >= 0 && page <= 6 ? page : 0; }
@@ -53,6 +60,13 @@ private:
     void refresh_cache(const cydsize::ScanResult& result);
     void open_folder(const cydsize::ScanResult& result, cydsize::NodeId id, bool back = false);
     void reset_filters();
+    bool filtered_sizes() const;
+    std::uint64_t shown_bytes(const cydsize::ScanResult& result,cydsize::NodeId id) const;
+    double percentage(const cydsize::ScanResult& result,cydsize::NodeId id,cydsize::NodeId folder) const;
+    void percentage_control(const cydsize::ScanResult& result);
+    void ask_ai(const cydsize::ScanResult& result,cydsize::NodeId id);
+    void assistant_settings();
+    void assistant_window();
     const std::vector<cydsize::NodeId>& sorted(const cydsize::ScanResult& result, cydsize::NodeId id);
     void save_preferences();
     void load_preferences();
@@ -61,6 +75,14 @@ private:
     std::filesystem::path preferences_path() const;
     HWND window_;
     ImTextureID logo_ = 0;
+    bool assistant_window_ = false,assistant_config_ = false;
+    std::unique_ptr<AssistantCore> assistant_;
+    nlohmann::json assistant_context_;
+    std::array<char,32768> assistant_prompt_{};
+    std::optional<nlohmann::json> pending_assistant_;
+#ifdef CYDSIZE_UI_PREVIEW
+    std::string preview_selection_;
+#endif
     bool capture_ = false;
     cydsize::Scanner scanner_;
     cydsize::ScanOptions scan_options_;
@@ -70,6 +92,7 @@ private:
     std::string language_ = "en", theme_ = "navy";
     float text_scale_ = 1.0f;
     int page_ = 0, sort_column_ = 1;
+    int percentage_base_ = 0;
     bool sort_descending_ = true, was_running_ = false, show_only_folders_ = false;
     bool show_map_ = false, show_details_ = false;
     bool folder_view_ = false, row_folder_view_ = false, reset_scroll_ = false;
@@ -86,6 +109,8 @@ private:
     std::string cached_search_;
     std::unordered_map<cydsize::NodeId, std::vector<cydsize::NodeId>> sorted_;
     std::vector<unsigned char> matching_;
+    std::vector<std::uint64_t> matching_bytes_;
+    std::filesystem::path pending_properties_;
     std::unordered_set<cydsize::NodeId> expanded_{0};
     std::vector<std::pair<cydsize::NodeId, unsigned>> flat_rows_;
     bool rows_dirty_ = true;

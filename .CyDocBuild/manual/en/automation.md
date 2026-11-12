@@ -4,8 +4,18 @@ title: MCP, CLI and Python
 description: Run native scans from scripts or an assistant using CyToolsCore.
 section: Integration
 order: 3
-revision: 2
+revision: 3
 ---
+
+## Ask about a file or folder {#assistant}
+
+Choose **Ask AI** from a row or map tile's context menu. A separate native window keeps the selected item's exact path, type, logical size, counts, timestamps and scan status. For a folder it includes a sample of up to 12 child names and sizes. It can include up to 32 additional selected items within a metadata size budget; the shared selection count is visible in **Shared context**. File contents are not read by CyDSize.
+
+The window reuses the CyToolsCore assistant connection saved in **MCP / SDK**. When no complete connection exists, it opens that configuration with the item context preserved. Enter the existing Core HTTP endpoint (normally ending in `/v1`), its client token, the configured AI operation ID and its string prompt field. Optional backend/model IDs and base parameters belong to that Core operation. CyDSize does not select a provider on your behalf. **Check CyToolsCore connection** lists the real tool and operations without sending the question or context.
+
+The non-secret configuration is stored beside the application in `data/core-connection.json`; the client token is stored in Windows Credential Manager for this Windows account and installation location. Moving the portable folder requires saving the connection token again. Remote endpoints require HTTPS; loopback HTTP is supported by the Core SDK. The native GUI alone needs no Python, but this feature requires the bundled Python runtime and `app/assistant_bridge.py`.
+
+Write the question and choose **Send through CyToolsCore**. The companion uses the actual Core HTTP SDK to create a temporary session, submit the configured operation, poll its job and display its answer or error. **Cancel request** asks Core to cancel the job. Closing the window also requests cancellation and cleanup of its owned task; the disk explorer remains independent. The bridge sends the question and metadata to the configured Core service, which routes them through its existing AI configuration. Its operation and permissions determine what the remote assistant can do.
 
 ## Native command line {#cli}
 

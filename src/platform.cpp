@@ -77,6 +77,11 @@ bool reveal(const std::filesystem::path& path) {
     if (!item) return false;
     const auto result = SHOpenFolderAndSelectItems(item, 0, nullptr, 0); ILFree(item); return SUCCEEDED(result);
 }
+bool properties(HWND owner,const std::filesystem::path& path) {
+    SHELLEXECUTEINFOW info{sizeof(info)};info.hwnd=owner;info.fMask=SEE_MASK_INVOKEIDLIST|SEE_MASK_FLAG_NO_UI;
+    info.lpVerb=L"properties";info.lpFile=path.c_str();info.nShow=SW_SHOWNORMAL;
+    return ShellExecuteExW(&info)!=FALSE;
+}
 bool open_help(const std::string& locale, const std::string& page) {
     const auto help = executable_directory() / L"Documentation" / L"Documentation.html";
     if (!std::filesystem::exists(help)) return false;

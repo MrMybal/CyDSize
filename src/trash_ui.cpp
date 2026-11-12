@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "ui_helpers.hpp"
 #include "platform.hpp"
 #include "localization.hpp"
 #include <cyui/Core.h>
@@ -107,7 +108,7 @@ const TrashEntry* Application::task_for_node(const ScanResult&r,NodeId id){
     for(auto node:chain)node_tasks_[node]=result;
     return result==SIZE_MAX?nullptr:&trash_view_.entries[result];
 }
-void Application::task_badge(const TrashEntry*task){if(!task)return;cyui::badge(t(label(*task)),tone(*task));if(!task->error.empty())cyui::tooltip(t(task->error.c_str()));}
+void Application::task_badge(const TrashEntry*task){if(!task)return;app_ui::badge(t(label(*task)),tone(*task));if(!task->error.empty())cyui::tooltip(t(task->error.c_str()));}
 void Application::select_node(NodeId id,bool context){
     selected_=id;
     if(context){if(!selected_nodes_.count(id)){selected_nodes_={id};selection_anchor_=id;}return;}
@@ -163,8 +164,10 @@ void Application::selection_bar(const ScanResult&r){
     cyui::tooltip(t("Ctrl+click: add/remove. Shift+click: range. Delete: recycle."));
 }
 void Application::item_actions(const ScanResult&r,NodeId id){
+    if(ImGui::MenuItem(t("Ask AI")))ask_ai(r,id);
     if(ImGui::MenuItem(t("Copy path")))ImGui::SetClipboardText(utf8(r.path(id)).c_str());
     if(ImGui::MenuItem(t("Show in Explorer")))platform::reveal(r.path(id));
+    if(ImGui::MenuItem(t("Windows properties"),"Alt+Enter"))pending_properties_=r.path(id);
     if(r.nodes[id].directory&&!r.nodes[id].reparse&&ImGui::MenuItem(t("Explore this folder")))pending_folder_=id;
     ImGui::Separator();
     if(ImGui::MenuItem(t("Move selection to Recycle Bin"),t("Delete"),false,trash_view_.ready&&trash_view_.storage_error.empty()))recycle_selection(r);
@@ -187,7 +190,7 @@ void Application::tasks(){
         ImGui::SameLine();{cyui::ScopedDisabled empty_selection(selected_tasks_.empty());
             if(cyui::button(cyui::trLabel("Restore selected items").c_str()))trash_->restore_many(std::vector<std::string>(selected_tasks_.begin(),selected_tasks_.end()));}
     }
-    if(trash_view_.paused)cyui::badge(t("Queue paused"),cyui::Tone::warning);
+    if(trash_view_.paused)app_ui::badge(t("Queue paused"),cyui::Tone::warning);
     ImGui::PushTextWrapPos(0);cyui::textFaint("%s",t("Processing continues in the background. Closing the app preserves pending tasks; they reopen paused."));ImGui::PopTextWrapPos();
     cyui::searchField("##task_search",task_search_.data(),static_cast<int>(task_search_.size()),t("Search tasks..."),-1);
     if(ImGui::BeginTabBar("task_tabs")){

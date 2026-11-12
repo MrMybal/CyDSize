@@ -1,4 +1,4 @@
-# CyDSize 0.2.5
+# CyDSize 0.2.6
 
 [Français](VERSION.fr.md) · **IN DEVELOPMENT**
 
@@ -9,6 +9,10 @@ No packaged release is published on GitHub yet; the repository contains the sour
 
 ## Changes
 
+- Distinct folder/file icons, contrasting bar/map labels and share colors for every selected item.
+- Remembered percentage basis: filtered contents (default), whole folder or entire scan, with an explicit denominator.
+- Windows Properties in item context menus and on Alt+Enter.
+- Separate Ask AI window using the saved CyToolsCore connection, exact path/scan metadata, asynchronous jobs and cancellation. An unconfigured connection opens MCP / SDK settings and preserves the context.
 - Tree/folder views with double-click navigation, previous-folder history and folder-relative percentages.
 - Searchable file types with checkboxes, combined extension filters, explorer navigation and filter reset.
 - Per-user CyDSize get context-menu entry for Windows folders and drives, with install/remove controls.
@@ -29,6 +33,7 @@ No packaged release is published on GitHub yet; the repository contains the sour
 - Results are a live scan snapshot; press F5 after file operations to refresh sizes.
 - Recoverable recycling supports local fixed drives. History covers items handled by this installation. Restoration requires the data to remain in the Windows Recycle Bin and never overwrites an existing destination.
 - Windows system dialogs and native diagnostics follow the operating system language; CLI/API identifiers remain English.
+- Ask AI requires a configured CyToolsCore endpoint exposing an AI operation and the bundled Python runtime. The endpoint's configured model, credentials and permissions govern execution.
 
 ## Issues
 

@@ -4,7 +4,7 @@ title: Understanding sizes
 description: Logical bytes, drive capacity, links and the space map.
 section: Guides
 order: 2
-revision: 2
+revision: 3
 ---
 
 ## Logical size {#logical}
@@ -23,7 +23,15 @@ The scanned total can differ from drive used space because of access errors, ski
 
 ## Percentages and the map {#map}
 
-The **Share** column is relative to the current exploration folder. In **Folder view**, opening a folder recalculates each child's share of that folder, including the selection details. In Tree, selection details compare an item to the entire scan. Filtering does not change the folder total used as the denominator. The map represents the current folder's immediate children. Rectangles with zero bytes have no visible area. Colors distinguish entries and do not indicate whether a file is safe to remove.
+The **Percentage base** control applies to the explorer's Share column and selection details in both Tree and Folder view. Its denominator appears above the list.
+
+- **Filtered contents** (default): with an extension or name filter, only matching regular files count. Folder sizes sum matching descendants, the size column becomes **Matching size**, and the denominator is the matching total inside the opened folder. Without a filter, it uses that folder's full total.
+- **Whole folder**: uses the full scanned sizes of entries and the opened folder's full total, including files hidden by the filters.
+- **Entire scan**: uses full scanned sizes and the scan root's total, wherever you navigate.
+
+For example, if a folder contains 6 KiB of PNG files and 3 KiB of text files plus 5 KiB of other data, filtering to PNG and text gives shares of 66.7% and 33.3% with **Filtered contents**. **Whole folder** includes all 14 KiB in its denominator. Tree ancestors and their descendants overlap, so adding every visible tree row can exceed 100%. Folder view shows only immediate children.
+
+The map represents the current folder's immediate children, retaining only entries allowed by the filters. Its areas follow the sizes shown in the list; it fills its panel with those entries. Rectangles with zero bytes have no visible area. Colors distinguish entries and do not indicate whether a file is safe to remove. Every selected entry has an accent outline; its share bar uses the same selection accent. Text is placed beside bars and uses a contrasting foreground on map tiles.
 
 The map displays up to 128 individual entries. Any remaining small entries are grouped into **Other entries**, preserving their combined area. The folder tree and CSV still contain every retained entry.
 

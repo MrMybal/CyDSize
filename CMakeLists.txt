@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(CyDSize VERSION 0.2.5 LANGUAGES CXX)
+project(CyDSize VERSION 0.2.6 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -25,7 +25,7 @@ add_executable(cydsize-cli src/cli.cpp)
 target_link_libraries(cydsize-cli PRIVATE CyDSize::Core)
 target_include_directories(cydsize-cli PRIVATE external/json/single_include)
 set(IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/CyUI/third_party/imgui")
-set(CYDSIZE_UI_SOURCES src/main.cpp src/app.cpp src/trash_ui.cpp src/platform.cpp
+set(CYDSIZE_UI_SOURCES src/main.cpp src/app.cpp src/trash_ui.cpp src/platform.cpp src/assistant_core.cpp src/assistant_ui.cpp
     ${IMGUI_DIR}/backends/imgui_impl_win32.cpp
     ${IMGUI_DIR}/backends/imgui_impl_dx11.cpp)
 function(cydsize_configure_ui target)

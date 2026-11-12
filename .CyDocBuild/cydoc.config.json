@@ -1,6 +1,6 @@
 {
   "name": "CyDSize",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "logo": "assets/cydsize.png",
   "defaultLocale": "en",
   "locales": [{"code":"en","label":"English"},{"code":"fr","label":"Français"}],

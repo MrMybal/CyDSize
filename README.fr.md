@@ -12,7 +12,7 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Licence de l’application</sub><br><a href="LICENSE"><strong>GPLv3</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.5</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.6</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
       <p><sub>Windows x64 · C++17</sub></p>
     </td>
   </tr>
@@ -22,7 +22,7 @@
 
 Un analyseur d’espace disque natif pour Windows, conçu pour repérer les fichiers et dossiers volumineux. Parcourez les résultats pendant l’analyse, programmez la mise à la corbeille des éléments inutiles et restaurez-les depuis l’historique si nécessaire.
 
-> **EN DÉVELOPPEMENT · 0.2.5**
+> **EN DÉVELOPPEMENT · 0.2.6**
 >
 > Version de développement destinée aux essais et aux retours. Consultez les [notes de version et limites documentées](VERSION.fr.md) avant utilisation.
 
@@ -32,7 +32,9 @@ Un analyseur d’espace disque natif pour Windows, conçu pour repérer les fich
 
 Choisissez un lecteur ou un dossier dans la barre du haut puis lancez l’analyse des métadonnées en arrière-plan. La liste occupe l’espace de travail et affiche les tailles, compteurs et marqueurs de tâches. Recherchez un nom, triez par taille logique ou consultez les vues des plus gros fichiers et des types de fichiers. La carte de l’espace et les détails sont masqués au départ ; leurs onglets affichent ou masquent chaque panneau.
 
-Passez entre **Arborescence** et **Vue dossier** au-dessus de la liste. Double-cliquez sur un dossier pour y entrer, puis utilisez **Retour**, la flèche du parent ou le bouton d’accueil. Les pourcentages de la vue dossier utilisent le total du dossier ouvert. Dans **Types de fichiers**, recherchez les extensions et cochez plusieurs types ; double-cliquez sur un type ou choisissez **Voir les fichiers** pour filtrer l’explorateur. **Réinitialiser les filtres** rétablit tous les types et efface la recherche de noms.
+Passez entre **Arborescence** et **Vue dossier** au-dessus de la liste. Double-cliquez sur un dossier pour y entrer, puis utilisez **Retour**, la flèche du parent ou le bouton d’accueil. **Base des pourcentages** propose le contenu filtré (par défaut), le dossier complet ou l’analyse complète, avec le dénominateur visible. Dans **Types de fichiers**, recherchez les extensions et cochez plusieurs types ; double-cliquez sur un type ou choisissez **Voir les fichiers** pour filtrer l’explorateur. **Réinitialiser les filtres** rétablit tous les types et efface la recherche de noms.
+
+Les dossiers et fichiers utilisent des icônes distinctes. Chaque élément sélectionné reçoit l’accent de sélection dans sa barre de part ; les pourcentages apparaissent à côté du remplissage et les textes de la carte s’adaptent au fond. Le clic droit ouvre les **Propriétés Windows** (Alt+Entrée) ou **Demander à l’IA** dans une fenêtre séparée. Les questions incluent les chemins exacts et les métadonnées de l’analyse et utilisent la connexion CyToolsCore enregistrée. Sans connexion, la fenêtre ouvre la configuration **MCP / SDK** en conservant le contexte. Cette fonction utilise le Python/Core fourni ; consultez le [guide de l’assistant](Documentation/Documentation.html#/fr/automation/assistant).
 
 Dans **Options → Explorateur Windows**, ajoutez ou retirez **CyDSize get** du menu contextuel des dossiers et lecteurs. Cette action lance une analyse avec élévation de l’emplacement sélectionné. Sous Windows 11, elle est accessible dans **Afficher plus d’options**. Ajoutez-la de nouveau après avoir déplacé le dossier portable.
 
@@ -45,12 +47,13 @@ L’interface utilise CyUI. L’anglais est la langue du premier lancement ; le 
 - Analyse en arrière-plan avec résultats en direct, annulation et résultats partiels explicites.
 - Capacité par défaut de **80 millions de fichiers/dossiers**, avec migration de l’ancien défaut de 8 millions.
 - Arborescence recherchable et triable, 200 plus gros fichiers, statistiques par extension et carte facultative.
-- Vues arborescence/dossier, historique de navigation et pourcentages relatifs au dossier ouvert.
+- Vues arborescence/dossier, historique de navigation et bases de pourcentages au choix avec totaux des fichiers correspondants.
 - Types de fichiers recherchables, filtres de plusieurs extensions et intégration au menu contextuel Windows.
 - Sélection multiple, corbeille différée, annulation, suspension/reprise et historique récupérable.
 - Rapports UTF-8, tailles logiques sur 64 bits, exports CSV/JSON et accès à l’Explorateur.
 - Interface anglais/français, cinq thèmes et préférences sauvegardées.
 - CLI native, SDK C++ statique, SDK Python et serveur MCP CyToolsCore sur stdio.
+- Fenêtre d’assistant CyToolsCore séparée avec contexte de l’élément, demandes en arrière-plan et annulation.
 
 <details>
 <summary>Navigation par dossier et filtres par type de fichier</summary>

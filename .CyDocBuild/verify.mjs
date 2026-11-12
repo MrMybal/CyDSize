@@ -12,6 +12,8 @@ for (const locale of ['en', 'fr']) {
   }
   const overview = docs.resolve('overview', locale).page;
   assert.ok(hasAnchor(overview, 'getting-started'));
+  assert.ok(hasAnchor(docs.resolve('automation', locale).page, 'assistant'));
+  assert.ok(hasAnchor(docs.resolve('sizes', locale).page, 'map'));
   assert.ok(docs.search('MCP', locale, 10).some(result => result.page.id === 'automation'));
   const link = createLink({locale, pageId:'overview', anchor:'getting-started'}, 'file:///D:/CyDSize/Documentation/Documentation.html');
   assert.equal(parseLink(link.slice(link.indexOf('#'))).anchor, 'getting-started');

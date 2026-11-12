@@ -12,7 +12,7 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Application license</sub><br><a href="LICENSE"><strong>GPLv3</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.2.5</strong></a><br><strong>IN DEVELOPMENT</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.2.6</strong></a><br><strong>IN DEVELOPMENT</strong></p>
       <p><sub>Windows x64 · C++17</sub></p>
     </td>
   </tr>
@@ -22,7 +22,7 @@
 
 A native Windows disk space analyzer for finding the files and folders taking up space. Browse results while a scan runs, then queue unwanted items for the Windows Recycle Bin and restore them from history when needed.
 
-> **IN DEVELOPMENT · 0.2.5**
+> **IN DEVELOPMENT · 0.2.6**
 >
 > Development build for testing and feedback. Read the [version notes and documented limitations](VERSION.md) before using it.
 
@@ -32,7 +32,9 @@ A native Windows disk space analyzer for finding the files and folders taking up
 
 Choose a drive or folder in the top bar and start a background metadata scan. The file list fills the workspace, with sizes, counts and task markers. Search names, sort by logical size, or open the largest-files and file-types views. The space map and selection details are hidden initially; their tabs show or hide each panel.
 
-Switch between **Tree** and **Folder view** above the list. Double-click a folder to enter it, then use **Back**, Parent or Home to navigate. Folder-view percentages use the opened folder's total. In **File types**, search extensions and check several types; double-click a type or choose **Show files** to filter the explorer. **Reset filters** restores all file types and clears the name search.
+Switch between **Tree** and **Folder view** above the list. Double-click a folder to enter it, then use **Back**, Parent or Home to navigate. **Percentage base** selects filtered contents (default), the whole folder or the entire scan and displays the denominator. In **File types**, search extensions and check several types; double-click a type or choose **Show files** to filter the explorer. **Reset filters** restores all file types and clears the name search.
+
+Folders and files use distinct icons. Every selected item's share bar uses the selection accent; percentage text sits beside the fill and map labels adapt to the background. The context menu opens **Windows properties** (Alt+Enter) or **Ask AI** in a separate window. Questions include exact paths and scan metadata and use the saved CyToolsCore connection. With no connection, the window opens **MCP / SDK** configuration while keeping the item context. This feature uses the bundled Python/Core runtime; see the [assistant guide](Documentation/Documentation.html#/en/automation/assistant).
 
 Under **Options → Windows Explorer**, add or remove **CyDSize get** from folder and drive context menus. It launches an elevated scan of the selected location. Windows 11 exposes it through **Show more options**. Re-add it after moving the portable folder.
 
@@ -45,12 +47,13 @@ The interface uses CyUI. English is the first-launch default; French is availabl
 - Background scanning with live results, cancellation and explicit partial results.
 - Default capacity of **80 million file/folder entries**, with migration of the old 8 million default.
 - Searchable, sortable file tree, largest 200 files, extension statistics and optional space map.
-- Tree/folder views, previous-folder history and folder-relative percentages.
+- Tree/folder views, previous-folder history and selectable percentage bases with matching-file totals.
 - Searchable file types with multiple extension filters and Windows Explorer context-menu integration.
 - Multiple selection, delayed recycling, cancellation, pause/resume and recoverable history.
 - UTF-8 reports, 64-bit logical sizes, CSV/JSON export and Explorer navigation.
 - English/French interface, five themes and saved preferences.
 - Native CLI, C++ static SDK, Python SDK and CyToolsCore MCP stdio server.
+- Separate CyToolsCore assistant window with item context, background requests and cancellation.
 
 <details>
 <summary>Folder navigation and file-type filters</summary>

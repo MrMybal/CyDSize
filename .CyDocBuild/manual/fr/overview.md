@@ -4,7 +4,7 @@ title: Bienvenue dans CyDSize
 description: Repérez les dossiers et fichiers qui occupent vos lecteurs Windows.
 section: Guides
 order: 0
-sourceRevision: 5
+sourceRevision: 6
 ---
 
 ## Votre disque en un coup d’œil {#getting-started}
@@ -24,6 +24,12 @@ Choisissez **Arborescence** pour développer les dossiers avec leurs flèches, o
 
 Dans **Types de fichiers**, recherchez une extension et cochez plusieurs types pour les combiner. Double-cliquez sur un type, ou cliquez sur **Voir les fichiers**, pour ouvrir l’explorateur avec les types sélectionnés. **Réinitialiser les filtres** efface les types sélectionnés et la recherche de noms. L’arborescence conserve les dossiers ancêtres des fichiers correspondants. Un clic droit permet de copier le chemin, d’afficher l’élément dans l’Explorateur Windows, d’explorer le dossier ou d’accéder aux actions de corbeille. **Analyser / Arrêter** garde la même place dans la barre du haut et contrôle toujours l’analyse.
 
+Les dossiers utilisent une icône jaune pleine avec un onglet ; les fichiers une page bleue au coin replié. Toutes les lignes sélectionnées utilisent la couleur d’accent dans leur barre de part et un contour sur leur rectangle dans la carte. Les pourcentages apparaissent à côté des barres sur un fond uni. Le texte de la carte s’adapte au fond des rectangles dans les cinq thèmes.
+
+**Base des pourcentages**, au-dessus de la liste, propose **Contenu filtré** (par défaut), **Dossier complet** ou **Analyse complète**. Le dénominateur s’affiche à côté du choix, qui est mémorisé. Consultez [Comprendre les tailles](doc:sizes#map) pour les règles de calcul.
+
+Faites un clic droit sur un fichier, un dossier ou un rectangle de la carte et choisissez **Propriétés Windows** pour ouvrir la boîte de dialogue native, ou appuyez sur Alt+Entrée. **Demander à l’IA** ouvre une fenêtre séparée avec le chemin exact de l’élément et les métadonnées de l’analyse. Elle utilise la connexion CyToolsCore enregistrée ; en l’absence de configuration, cette fenêtre ouvre la configuration **MCP / SDK** et conserve le contexte sélectionné. Consultez [Configurer l’assistant](doc:automation#assistant).
+
 La barre d’état, sur une ligne tout en bas, affiche l’état de l’analyse, la taille logique totale, les compteurs de fichiers/dossiers et la durée. Le compteur d’erreurs ouvre **Erreurs d’analyse**. Le dossier en cours de lecture apparaît dans la place restante ou son infobulle.
 
 **Carte de l’espace** et **Détails** sont des onglets bascules au-dessus de la liste. Les deux panneaux sont masqués au départ pour laisser toute la place à la liste. Cliquez sur un onglet pour afficher/masquer son panneau, ou sur sa croix de fermeture. Le choix est conservé dans les préférences. **Détails** affiche la taille, le chemin et les compteurs de l’élément sélectionné.
@@ -41,6 +47,7 @@ Consultez [Lancer une analyse](doc:scanning) pour la progression et les erreurs 
 | Ctrl+E | Exporter une analyse terminée ou arrêtée en CSV |
 | Alt+Haut | Revenir au dossier parent dans l’explorateur |
 | Alt+Gauche | Revenir au dossier précédemment visité |
+| Alt+Entrée | Ouvrir les propriétés Windows de l’élément sélectionné |
 | F1 | Ouvrir ce manuel |
 | Ctrl+clic / Maj+clic | Ajouter ou retirer un élément / sélectionner une plage visible |
 | Ctrl+A | Sélectionner les lignes courantes ou la liste des gros fichiers |

@@ -4,6 +4,8 @@ import ctypes
 from ctypes import wintypes
 import subprocess
 import tempfile
+import json
+import math
 from build import ROOT
 
 renderer = ROOT / 'build/native/preview/Release/cydsize-ui-preview.exe'
@@ -37,10 +39,16 @@ with tempfile.TemporaryDirectory(prefix='sample-', dir=private) as temporary:
     (workspace/'Images').mkdir(parents=True)
     (workspace/'Images/main.PNG').write_bytes(b'x'*4096)
     (workspace/'Images/preview.png').write_bytes(b'x'*2048)
+    (workspace/'Images/metadata.bin').write_bytes(b'x'*4096)
     (workspace/'notes.txt').write_bytes(b'x'*3072)
     (workspace/'cache.bin').write_bytes(b'x'*1024)
     (source/'Projects/main.cpp').write_bytes(b'x'*2048)
     (source/'Pictures/snapshot.jpg').write_bytes(b'x'*3072)
+    scan_bytes=sum(path.stat().st_size for path in source.rglob('*') if path.is_file())
+    history=fixture/'history'
+    history.mkdir()
+    context=fixture/'context.json'
+    context.write_text(json.dumps({'metadataOnly':True,'item':{'path':drive+'\\SampleDrive\\Projects\\Workspace','directory':True,'logicalBytes':14336}},ensure_ascii=False),encoding='utf-8')
     subprocess.run(['subst', drive, str(fixture)], check=True)
     try:
         cases = [
@@ -58,11 +66,42 @@ with tempfile.TemporaryDirectory(prefix='sample-', dir=private) as temporary:
             (private / 'options-fr.png', ['--page', '4', '--lang', 'fr']),
             (private / 'tasks-en.png', ['--page', '6']),
             (private / 'tasks-fr.png', ['--page', '6', '--lang', 'fr']),
+            (private / 'filtered-folder-fr.png', ['--lang','fr','--view','folder','--open-folder','Projects/Workspace','--filter-types','.png,.txt','--show-map']),
+            (private / 'unfiltered-base-fr.png', ['--lang','fr','--view','folder','--open-folder','Projects/Workspace','--filter-types','.png,.txt','--percentage-base','folder']),
+            (private / 'scan-base-fr.png', ['--lang','fr','--view','folder','--open-folder','Projects/Workspace','--filter-types','.png,.txt','--percentage-base','scan']),
+            (private / 'multi-selection-fr.png', ['--lang','fr','--capture-select','Projects,Downloads','--show-map']),
+            (private / 'assistant-config-fr.png', ['--lang','fr','--assistant-context',str(context)]),
+            (private / 'assistant-config-en.png', ['--assistant-context',str(context)]),
         ]
+        cases.extend((private/f'theme-{theme}.png',['--theme',theme,'--show-map','--show-details']) for theme in ('navy','mid-grey','light-grey','amber-night','violet'))
+        checks=[]
         for destination, options in cases:
-            subprocess.run([str(renderer), '--capture', str(destination), '--history-dir', str(fixture / 'history'),
+            subprocess.run([str(renderer), '--capture', str(destination), '--history-dir', str(history),
                             '--scan', drive + '\\SampleDrive', *options], check=True, timeout=45)
+            diagnostic=json.loads((history/'capture-diagnostics.json').read_text(encoding='utf-8'))
+            assert diagnostic['minTextContrast']>=4.5,diagnostic
+            assert diagnostic['minMapContrast']>=4.5,diagnostic
+            assert diagnostic['minSemanticContrast']>=4.5,diagnostic
+            rows={row['name']:row for row in diagnostic.get('rows',[])}
+            name=destination.name
+            if name=='filtered-folder-fr.png':
+                assert diagnostic['denominator']==9216,diagnostic
+                assert set(rows)=={'Images','notes.txt'},diagnostic
+                assert rows['Images']['bytes']==6144 and math.isclose(rows['Images']['share'],2/3),diagnostic
+                assert math.isclose(rows['notes.txt']['share'],1/3),diagnostic
+            elif name in ('unfiltered-base-fr.png','scan-base-fr.png'):
+                denominator=14336 if name.startswith('unfiltered') else scan_bytes
+                assert diagnostic['denominator']==denominator,diagnostic
+                assert math.isclose(rows['Images']['share'],10240/denominator),diagnostic
+            elif name=='multi-selection-fr.png':
+                assert rows['Projects']['selected'] and rows['Downloads']['selected'],diagnostic
+            elif name.startswith('assistant-config'):
+                assert diagnostic['assistantWindow'] and not diagnostic['assistantConfigured'],diagnostic
+                assert 'denominator' not in diagnostic, 'Assistant window must not scan the drive'
+            checks.append({'capture':str(destination.relative_to(ROOT)),**diagnostic})
             print(destination.relative_to(ROOT))
+        (private/'verification.json').write_text(json.dumps(checks,ensure_ascii=False,indent=2),encoding='utf-8')
+        print(f'PASS: {len(checks)} actual UI captures; contrast, filtered totals, percentage bases, multi-selection and assistant fallback checked.')
     finally:
         target = ctypes.create_unicode_buffer(32768)
         if kernel.QueryDosDeviceW(drive, target, len(target)) and target.value == '\\??\\' + str(fixture):

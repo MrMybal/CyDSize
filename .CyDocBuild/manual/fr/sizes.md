@@ -4,7 +4,7 @@ title: Comprendre les tailles
 description: Taille logique, capacité des lecteurs, liens et carte de l’espace.
 section: Guides
 order: 2
-sourceRevision: 2
+sourceRevision: 3
 ---
 
 ## Taille logique {#logical}
@@ -23,7 +23,15 @@ Le total analysé peut différer de l’espace utilisé à cause des refus d’a
 
 ## Pourcentages et carte {#map}
 
-La colonne **Part** compare chaque élément au dossier d’exploration courant. En **Vue dossier**, ouvrir un dossier recalcule la part de chaque enfant dans ce dossier, y compris dans les détails de sélection. En arborescence, les détails de sélection comparent l’élément à la totalité de l’analyse. Le filtre ne modifie pas le total du dossier utilisé comme dénominateur. La carte représente les enfants immédiats du dossier courant. Une taille nulle n’a pas de surface visible. Les couleurs distinguent les éléments sans indiquer si leur suppression est sûre.
+Le réglage **Base des pourcentages** s’applique à la colonne Part de l’explorateur et aux détails de sélection, en arborescence comme en vue dossier. Son dénominateur s’affiche au-dessus de la liste.
+
+- **Contenu filtré** (par défaut) : avec un filtre d’extensions ou de noms, seuls les fichiers ordinaires correspondants sont comptés. Les tailles des dossiers additionnent leurs descendants correspondants, la colonne devient **Taille correspondante**, et le dénominateur est le total correspondant dans le dossier ouvert. Sans filtre, le total complet de ce dossier est utilisé.
+- **Dossier complet** : utilise les tailles complètes des éléments et le total complet du dossier ouvert, y compris les fichiers masqués par les filtres.
+- **Analyse complète** : utilise les tailles complètes et le total de la racine de l’analyse, quel que soit le dossier exploré.
+
+Par exemple, si un dossier contient 6 KiB de PNG et 3 KiB de texte, plus 5 KiB d’autres données, filtrer PNG et texte donne 66,7 % et 33,3 % avec **Contenu filtré**. **Dossier complet** inclut les 14 KiB dans son dénominateur. Les ancêtres et descendants de l’arborescence se recouvrent : additionner toutes ses lignes visibles peut donc dépasser 100 %. La vue dossier affiche seulement les enfants immédiats.
+
+La carte représente les enfants immédiats du dossier courant autorisés par les filtres. Leurs surfaces suivent les tailles affichées dans la liste et remplissent le panneau. Une taille nulle n’a pas de surface visible. Les couleurs distinguent les éléments sans indiquer si leur suppression est sûre. Chaque élément sélectionné reçoit un contour d’accent ; sa barre de part utilise le même accent de sélection. Le texte apparaît à côté des barres et utilise une couleur contrastée sur les rectangles de la carte.
 
 La carte affiche au maximum 128 éléments individuels. Les autres petites entrées sont regroupées dans **Autres éléments**, en conservant leur surface cumulée. L’arborescence et le CSV contiennent toujours toutes les entrées conservées.
 

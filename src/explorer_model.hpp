@@ -26,14 +26,17 @@ struct Filter {
 struct FilterIndex {
     Filter filter;
     std::vector<unsigned char> mask;
+    std::vector<std::uint64_t> bytes;
     std::size_t remaining;
-    FilterIndex(std::size_t size, Filter value) : filter(std::move(value)), mask(size), remaining(size) { filter.name = lowercase(filter.name); }
+    FilterIndex(std::size_t size, Filter value) : filter(std::move(value)), mask(size), bytes(size), remaining(size) { filter.name = lowercase(filter.name); }
     bool step(const cydsize::ScanResult& result, std::size_t budget) {
         while (remaining && budget--) {
             const auto id = --remaining;
             if (filter.matches(result.nodes[id])) mask[id] |= 2;
+            if(!result.nodes[id].directory&&!result.nodes[id].reparse&&(mask[id]&2))bytes[id]=result.nodes[id].bytes;
             const auto parent = result.nodes[id].parent;
             if (mask[id] && parent != cydsize::no_node) mask[parent] |= 1;
+            if(parent!=cydsize::no_node)bytes[parent]+=bytes[id];
         }
         return remaining == 0;
     }
