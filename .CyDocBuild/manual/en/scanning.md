@@ -4,7 +4,7 @@ title: Scanning drives and folders
 description: Follow progress, stop scans and understand incomplete results.
 section: Guides
 order: 1
-revision: 3
+revision: 4
 ---
 
 ## Start and follow a scan {#start}
@@ -14,6 +14,10 @@ Choose a drive or folder. CyDSize enumerates directory metadata in background th
 You can browse results during scanning. Their order is refreshed periodically, so newly discovered entries may appear after a short delay. File size zero is valid for an empty file, an empty folder or a skipped link.
 
 Search matches file and folder names, with ASCII case ignored. Matching descendants keep their ancestor folders visible. **Folders only** hides file rows. Click a column title to sort; click again to reverse the direction.
+
+The **File types** page has its own extension search and a checkbox per type. Selected extensions are combined with OR, then combined with the explorer name search with AND. **No extension** includes extensionless files. The filter covers descendants throughout the scan: Tree keeps their paths visible, while Folder view shows matching immediate files and folders containing matches. Filtering runs in short batches with progress so controls remain responsive. **Reset filters** clears both names and selected types.
+
+Folder sizes remain full folder totals, even when files are filtered. While a filter is active, recycling and Ctrl+A target file rows; folder recycling is disabled to avoid including hidden nonmatching files. Clear the filters to recycle folders.
 
 ## Stop or restart {#stop}
 

@@ -4,7 +4,7 @@ title: Lancer une analyse
 description: Suivre la progression, arrêter une analyse et comprendre les résultats partiels.
 section: Guides
 order: 1
-sourceRevision: 3
+sourceRevision: 4
 ---
 
 ## Démarrer et suivre l’analyse {#start}
@@ -14,6 +14,10 @@ Choisissez un lecteur ou un dossier. CyDSize parcourt les métadonnées des rép
 Vous pouvez explorer les résultats pendant l’analyse. Leur ordre est rafraîchi périodiquement ; les nouvelles entrées peuvent apparaître après un bref délai. Une taille nulle est normale pour un fichier vide, un dossier vide ou un lien ignoré.
 
 La recherche porte sur les noms des fichiers et dossiers, sans distinguer les majuscules ASCII. Les ancêtres d’un élément correspondant restent visibles. **Dossiers uniquement** masque les fichiers. Cliquez sur le titre d’une colonne pour trier et recliquez pour inverser le sens.
+
+La page **Types de fichiers** possède sa recherche d’extensions et une case à cocher par type. Les extensions sélectionnées sont combinées par OU, puis combinées par ET avec la recherche de noms de l’explorateur. **Sans extension** inclut les fichiers sans extension. Le filtre couvre les descendants de toute l’analyse : l’arborescence conserve leurs chemins, tandis que la vue dossier affiche les fichiers immédiats correspondants et les dossiers contenant des résultats. Le filtrage avance par petits lots avec une progression pour que les commandes restent réactives. **Réinitialiser les filtres** efface les noms recherchés et les types sélectionnés.
+
+Les tailles des dossiers restent leurs totaux complets, même avec un filtre. Lorsqu’un filtre est actif, la mise à la corbeille et Ctrl+A portent sur les fichiers ; la mise à la corbeille des dossiers est désactivée pour exclure les fichiers masqués qui ne correspondent pas. Effacez les filtres pour mettre des dossiers à la corbeille.
 
 ## Arrêter ou recommencer {#stop}
 

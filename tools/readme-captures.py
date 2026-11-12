@@ -33,11 +33,26 @@ with tempfile.TemporaryDirectory(prefix='sample-', dir=private) as temporary:
         (folder / 'sample.dat').write_bytes(b'x' * ((12 - index) * 4096))
     for index in range(48):
         (source / f'Sample {index+1:02}.dat').write_bytes(b'x' * ((48-index) * 256))
+    workspace=source/'Projects/Workspace'
+    (workspace/'Images').mkdir(parents=True)
+    (workspace/'Images/main.PNG').write_bytes(b'x'*4096)
+    (workspace/'Images/preview.png').write_bytes(b'x'*2048)
+    (workspace/'notes.txt').write_bytes(b'x'*3072)
+    (workspace/'cache.bin').write_bytes(b'x'*1024)
+    (source/'Projects/main.cpp').write_bytes(b'x'*2048)
+    (source/'Pictures/snapshot.jpg').write_bytes(b'x'*3072)
     subprocess.run(['subst', drive, str(fixture)], check=True)
     try:
         cases = [
             (public / 'explorer-en.png', []),
             (public / 'explorer-fr.png', ['--lang', 'fr']),
+            (public / 'folder-fr.png', ['--lang','fr','--view','folder','--open-folder','Projects/Workspace']),
+            (public / 'types-fr.png', ['--lang','fr','--page','2','--filter-types','.png,.txt']),
+            (public / 'filtered-fr.png', ['--lang','fr','--filter-types','.png,.txt']),
+            (public / 'folder-en.png', ['--view','folder','--open-folder','Projects/Workspace']),
+            (public / 'types-en.png', ['--page','2','--filter-types','.png,.txt']),
+            (public / 'filtered-en.png', ['--filter-types','.png,.txt']),
+            (private / 'compact-fr.png', ['--lang','fr','--capture-width','960','--capture-height','640']),
             (private / 'panels-fr.png', ['--lang', 'fr', '--show-map', '--show-details']),
             (private / 'options-en.png', ['--page', '4']),
             (private / 'options-fr.png', ['--page', '4', '--lang', 'fr']),

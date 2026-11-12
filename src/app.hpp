@@ -7,6 +7,8 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <memory>
+#include <optional>
+#include "explorer_model.hpp"
 
 class Application {
 public:
@@ -14,9 +16,13 @@ public:
     ~Application();
     void draw();
     void scan(const std::filesystem::path& path);
-    bool scanning() const { return scanner_.running(); }
+    bool scanning() const { return scanner_.running() || filter_build_.has_value() || !initial_folder_.empty(); }
     void set_theme(const std::string& theme);
     void set_language(const std::string& locale);
+    void set_logo(ImTextureID texture) { logo_ = texture; }
+    void set_explorer_mode(bool folders) { folder_view_ = folders; rows_dirty_ = true; }
+    void set_type_filters(const std::string& types);
+    void set_initial_folder(const std::filesystem::path& path) { initial_folder_ = path; }
     void set_panels(bool map, bool details) { show_map_ = map; show_details_ = details; }
     void set_page(int page) { page_ = page >= 0 && page <= 6 ? page : 0; }
 private:
@@ -45,6 +51,8 @@ private:
     void browse();
     void help(const char* page = "overview");
     void refresh_cache(const cydsize::ScanResult& result);
+    void open_folder(const cydsize::ScanResult& result, cydsize::NodeId id, bool back = false);
+    void reset_filters();
     const std::vector<cydsize::NodeId>& sorted(const cydsize::ScanResult& result, cydsize::NodeId id);
     void save_preferences();
     void load_preferences();
@@ -52,6 +60,7 @@ private:
     void load_configuration();
     std::filesystem::path preferences_path() const;
     HWND window_;
+    ImTextureID logo_ = 0;
     bool capture_ = false;
     cydsize::Scanner scanner_;
     cydsize::ScanOptions scan_options_;
@@ -63,7 +72,13 @@ private:
     int page_ = 0, sort_column_ = 1;
     bool sort_descending_ = true, was_running_ = false, show_only_folders_ = false;
     bool show_map_ = false, show_details_ = false;
-    cydsize::NodeId selected_ = 0, scope_ = 0;
+    bool folder_view_ = false, row_folder_view_ = false, reset_scroll_ = false;
+    explorer_model::Navigation navigation_;
+    cydsize::NodeId selected_ = 0, pending_folder_ = cydsize::no_node;
+    std::filesystem::path initial_folder_;
+    std::unordered_set<std::string> type_filters_, cached_types_;
+    std::array<char, 256> type_search_{};
+    std::optional<explorer_model::FilterIndex> filter_build_;
     std::filesystem::path pending_scan_;
     bool pending_browse_ = false, pending_csv_ = false, pending_json_ = false;
     std::uint64_t cache_revision_ = UINT64_MAX;

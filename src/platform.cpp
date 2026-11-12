@@ -6,7 +6,45 @@
 #include <shellapi.h>
 #include <cydoc_link.hpp>
 #include <vector>
+#include <stdexcept>
 namespace platform {
+namespace {
+const wchar_t* shell_keys[]={L"Software\\Classes\\Directory\\shell\\CyDSize.get",L"Software\\Classes\\Drive\\shell\\CyDSize.get",L"Software\\Classes\\Directory\\Background\\shell\\CyDSize.get"};
+std::wstring scan_command(bool background) {
+    // A final dot avoids a quoted drive root ending in a backslash.
+    return L"\""+(executable_directory()/L"CyDSize.exe").wstring()+L"\" --scan \""+(background?L"%V":L"%1")+L"\\.\"";
+}
+void registry_string(const std::wstring& key,const wchar_t* name,const std::wstring& value) {
+    HKEY handle=nullptr;
+    const auto opened=RegCreateKeyExW(HKEY_CURRENT_USER,key.c_str(),0,nullptr,0,KEY_SET_VALUE,nullptr,&handle,nullptr);
+    if(opened!=ERROR_SUCCESS)throw std::runtime_error("Cannot update Explorer context menu");
+    const auto written=RegSetValueExW(handle,name,0,REG_SZ,reinterpret_cast<const BYTE*>(value.c_str()),static_cast<DWORD>((value.size()+1)*sizeof(wchar_t)));
+    RegCloseKey(handle);
+    if(written!=ERROR_SUCCESS)throw std::runtime_error("Cannot update Explorer context menu");
+}
+}
+bool explorer_menu_installed() {
+    for(std::size_t i=0;i<3;++i){
+        const auto key=std::wstring(shell_keys[i])+L"\\command";
+        wchar_t value[32768];DWORD size=sizeof(value),type=0;
+        if(RegGetValueW(HKEY_CURRENT_USER,key.c_str(),nullptr,RRF_RT_REG_SZ,&type,value,&size)!=ERROR_SUCCESS||std::wstring(value)!=scan_command(i==2))return false;
+    }
+    return true;
+}
+void set_explorer_menu(bool enabled) {
+    for(std::size_t i=0;i<3;++i){
+        if(enabled){
+            registry_string(shell_keys[i],nullptr,L"CyDSize get");
+            registry_string(shell_keys[i],L"Icon",L"\""+(executable_directory()/L"CyDSize.exe").wstring()+L"\",0");
+            registry_string(shell_keys[i],L"MultiSelectModel",L"Single");
+            registry_string(std::wstring(shell_keys[i])+L"\\command",nullptr,scan_command(i==2));
+        }else{
+            const auto result=RegDeleteTreeW(HKEY_CURRENT_USER,shell_keys[i]);
+            if(result!=ERROR_SUCCESS&&result!=ERROR_FILE_NOT_FOUND)throw std::runtime_error("Cannot update Explorer context menu");
+        }
+    }
+    SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);
+}
 std::filesystem::path executable_directory() {
     std::vector<wchar_t> buffer(32768);
     const auto n = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));

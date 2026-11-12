@@ -4,7 +4,7 @@ title: Welcome to CyDSize
 description: Find the folders and files taking up space on your Windows drives.
 section: Guides
 order: 0
-revision: 4
+revision: 5
 ---
 
 ## Your disk at a glance {#getting-started}
@@ -20,7 +20,9 @@ You can select several files or folders and send them to the Windows Recycle Bin
 
 ## How to explore {#explore}
 
-Expand a folder using its arrow in the tree. Right-click a row for path copying, Explorer navigation, folder exploration and recycling actions. **Scan / Stop** stays in the same place in the top bar and always controls scanning.
+Choose **Tree** to expand folders with their arrows, or **Folder view** to see only the contents of the current folder. Double-click a folder to enter it. **Back** (Alt+Left) returns to the previously visited folder; the up arrow (Alt+Up) opens its parent and Home returns to the scan root. The view choice is remembered.
+
+In **File types**, search extensions and check several types to combine them. Double-click a type, or click **Show files**, to open the explorer with the selected types. **Reset filters** clears the type selection and name search. Matching files retain their ancestor folders in the tree. Right-click a row for path copying, Windows Explorer navigation, folder exploration and recycling actions. **Scan / Stop** stays in the same place in the top bar and always controls scanning.
 
 The one-line status bar at the bottom shows the scan state, logical total, file/folder counts and duration. An error count opens **Scan issues**. The folder currently being scanned appears in the remaining space or its tooltip.
 
@@ -38,6 +40,7 @@ Read [Scanning](doc:scanning) for progress and access errors, and [Understanding
 | F5 | Scan the current path again |
 | Ctrl+E | Export the completed or stopped scan as CSV |
 | Alt+Up | Return to the parent folder in the explorer |
+| Alt+Left | Return to the previously visited folder |
 | F1 | Open this manual |
 | Ctrl+click / Shift+click | Toggle selection / select a visible range |
 | Ctrl+A | Select current tree rows or the largest-files list |
@@ -51,4 +54,8 @@ In **Options**, choose English or French, one of the five CyUI themes, and the t
 
 You can save the current path, thread count and node limit as a JSON configuration. Loading a configuration fills the settings and never starts a scan automatically.
 
+In **Options → Windows Explorer**, add or remove **CyDSize get** from the current Windows user's context menu. It starts an elevated scan of the chosen folder, drive or current folder background. On Windows 11 it appears under **Show more options**. Add it from the portable folder you intend to keep; if you move the application, add it again from its new location.
+
 For scripting and assistant integration, see [MCP, CLI and Python](doc:automation) and the [C++ SDK](doc:cpp-sdk).
+
+CyDSize and its SDKs are licensed under GNU GPLv3 (`GPL-3.0-only`). Copyright (C) 2026 CyDSize contributors. Redistribution and modification are permitted under that license; the software comes without warranty. **Options → Licenses** opens the full application license. Dependencies keep their own license notices.

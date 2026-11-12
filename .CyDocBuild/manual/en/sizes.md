@@ -4,7 +4,7 @@ title: Understanding sizes
 description: Logical bytes, drive capacity, links and the space map.
 section: Guides
 order: 2
-revision: 1
+revision: 2
 ---
 
 ## Logical size {#logical}
@@ -23,7 +23,7 @@ The scanned total can differ from drive used space because of access errors, ski
 
 ## Percentages and the map {#map}
 
-The tree's **Share** column is relative to the current exploration root. Selection details compare an item to the entire scan. The map represents the current folder's immediate children. Rectangles with zero bytes have no visible area. Colors distinguish entries and do not indicate whether a file is safe to remove.
+The **Share** column is relative to the current exploration folder. In **Folder view**, opening a folder recalculates each child's share of that folder, including the selection details. In Tree, selection details compare an item to the entire scan. Filtering does not change the folder total used as the denominator. The map represents the current folder's immediate children. Rectangles with zero bytes have no visible area. Colors distinguish entries and do not indicate whether a file is safe to remove.
 
 The map displays up to 128 individual entries. Any remaining small entries are grouped into **Other entries**, preserving their combined area. The folder tree and CSV still contain every retained entry.
 

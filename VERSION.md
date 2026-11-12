@@ -1,4 +1,4 @@
-# CyDSize 0.2.4
+# CyDSize 0.2.5
 
 [Français](VERSION.fr.md) · **IN DEVELOPMENT**
 
@@ -9,6 +9,11 @@ No packaged release is published on GitHub yet; the repository contains the sour
 
 ## Changes
 
+- Tree/folder views with double-click navigation, previous-folder history and folder-relative percentages.
+- Searchable file types with checkboxes, combined extension filters, explorer navigation and filter reset.
+- Per-user CyDSize get context-menu entry for Windows folders and drives, with install/remove controls.
+- Application and SDK licensing changed to GNU GPLv3 (GPL-3.0-only); dependency notices are retained.
+- White Cy monogram over the blue/green blocks in the interface, Windows application icon and documentation.
 - English first-launch default and complete French application strings, including task errors, themes and the window title.
 - A large compact file list, fixed scan/stop control, hideable map/details and a one-line bottom summary.
 - Background metadata scans with progress/cancellation and a default ceiling of 80 million retained entries. Existing 8 million default preferences migrate automatically.

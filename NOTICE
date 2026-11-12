@@ -1,0 +1,14 @@
+CyDSize - Disk space analyzer
+Copyright (C) 2026 CyDSize contributors
+SPDX-License-Identifier: GPL-3.0-only
+
+CyDSize is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 3, as published by
+the Free Software Foundation.
+
+CyDSize is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See LICENSE for the full terms.
+
+Third-party components retain their own licenses and copyright notices;
+see licenses/THIRD_PARTY.md and the accompanying license texts.

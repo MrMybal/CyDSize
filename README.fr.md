@@ -8,11 +8,11 @@
       <a href="README.md">English</a> · <a href="README.fr.md">Français</a>
     </td>
     <td width="400" align="center" valign="middle">
-      <img src="assets/branding/cydsize.svg" alt="CyDSize" width="128">
+      <img src="assets/branding/cydsize.png" alt="CyDSize" width="128">
     </td>
     <td width="300" align="right" valign="top">
-      <p><sub>Licence de l’application</sub><br><a href="LICENSE"><strong>MIT</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.4</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
+      <p><sub>Licence de l’application</sub><br><a href="LICENSE"><strong>GPLv3</strong></a></p>
+      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.5</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
       <p><sub>Windows x64 · C++17</sub></p>
     </td>
   </tr>
@@ -22,7 +22,7 @@
 
 Un analyseur d’espace disque natif pour Windows, conçu pour repérer les fichiers et dossiers volumineux. Parcourez les résultats pendant l’analyse, programmez la mise à la corbeille des éléments inutiles et restaurez-les depuis l’historique si nécessaire.
 
-> **EN DÉVELOPPEMENT · 0.2.4**
+> **EN DÉVELOPPEMENT · 0.2.5**
 >
 > Version de développement destinée aux essais et aux retours. Consultez les [notes de version et limites documentées](VERSION.fr.md) avant utilisation.
 
@@ -31,6 +31,10 @@ Un analyseur d’espace disque natif pour Windows, conçu pour repérer les fich
 ## À propos de CyDSize
 
 Choisissez un lecteur ou un dossier dans la barre du haut puis lancez l’analyse des métadonnées en arrière-plan. La liste occupe l’espace de travail et affiche les tailles, compteurs et marqueurs de tâches. Recherchez un nom, triez par taille logique ou consultez les vues des plus gros fichiers et des types de fichiers. La carte de l’espace et les détails sont masqués au départ ; leurs onglets affichent ou masquent chaque panneau.
+
+Passez entre **Arborescence** et **Vue dossier** au-dessus de la liste. Double-cliquez sur un dossier pour y entrer, puis utilisez **Retour**, la flèche du parent ou le bouton d’accueil. Les pourcentages de la vue dossier utilisent le total du dossier ouvert. Dans **Types de fichiers**, recherchez les extensions et cochez plusieurs types ; double-cliquez sur un type ou choisissez **Voir les fichiers** pour filtrer l’explorateur. **Réinitialiser les filtres** rétablit tous les types et efface la recherche de noms.
+
+Dans **Options → Explorateur Windows**, ajoutez ou retirez **CyDSize get** du menu contextuel des dossiers et lecteurs. Cette action lance une analyse avec élévation de l’emplacement sélectionné. Sous Windows 11, elle est accessible dans **Afficher plus d’options**. Ajoutez-la de nouveau après avoir déplacé le dossier portable.
 
 Sélectionnez plusieurs éléments avec Ctrl/Maj, puis utilisez **Actions**, le clic droit ou Suppr pour programmer leur mise à la corbeille. Chaque tâche attend dix secondes avant son traitement. Les éléments en attente restent marqués ; le clic droit permet l’annulation. **Tâches et corbeille** regroupe la file et l’historique persistant de restauration. Conservez le dossier `data/` lors des mises à jour. Une restauration nécessite que l’élément reste dans la corbeille Windows et préserve les fichiers déjà présents à destination.
 
@@ -41,10 +45,23 @@ L’interface utilise CyUI. L’anglais est la langue du premier lancement ; le 
 - Analyse en arrière-plan avec résultats en direct, annulation et résultats partiels explicites.
 - Capacité par défaut de **80 millions de fichiers/dossiers**, avec migration de l’ancien défaut de 8 millions.
 - Arborescence recherchable et triable, 200 plus gros fichiers, statistiques par extension et carte facultative.
+- Vues arborescence/dossier, historique de navigation et pourcentages relatifs au dossier ouvert.
+- Types de fichiers recherchables, filtres de plusieurs extensions et intégration au menu contextuel Windows.
 - Sélection multiple, corbeille différée, annulation, suspension/reprise et historique récupérable.
 - Rapports UTF-8, tailles logiques sur 64 bits, exports CSV/JSON et accès à l’Explorateur.
 - Interface anglais/français, cinq thèmes et préférences sauvegardées.
 - CLI native, SDK C++ statique, SDK Python et serveur MCP CyToolsCore sur stdio.
+
+<details>
+<summary>Navigation par dossier et filtres par type de fichier</summary>
+
+[![Vue dossier avec pourcentages relatifs au dossier ouvert](assets/screenshots/folder-fr.png)](assets/screenshots/folder-fr.png)
+
+[![Recherche d’extensions et sélection de plusieurs types](assets/screenshots/types-fr.png)](assets/screenshots/types-fr.png)
+
+[![Explorateur filtré sur les fichiers PNG et texte](assets/screenshots/filtered-fr.png)](assets/screenshots/filtered-fr.png)
+
+</details>
 
 ---
 
@@ -93,7 +110,7 @@ Le [manuel d’automatisation](Documentation/Documentation.html#/fr/automation) 
 
 ## Licence
 
-CyDSize utilise la [licence MIT](LICENSE). Les composants tiers conservent leurs propres conditions.
+CyDSize est distribué sous la [licence publique générale GNU version 3](LICENSE) (`GPL-3.0-only`). Les composants tiers conservent leurs propres conditions.
 
 ### Bibliothèques tierces
 

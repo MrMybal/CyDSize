@@ -19,9 +19,11 @@ DESTINATION.mkdir(parents=True, exist_ok=True)
 for name in ('CyDSize.exe', 'cydsize-cli.exe'):
     shutil.copy2(ROOT / 'build/native/bin/Release' / name, DESTINATION / name)
 for name in ('Documentation', 'licenses', 'assets', 'app', 'sdk/python', 'sdk/examples'):
-    shutil.copytree(ROOT / name, DESTINATION / name, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '*.egg-info'))
-for name in ('Launch-French.cmd', 'README.md', 'README.fr.md', 'VERSION.md', 'VERSION.fr.md', 'LICENSE'):
+    shutil.copytree(ROOT / name, DESTINATION / name, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '*.egg-info', '*-logo-v*.png'))
+for name in ('Launch-French.cmd', 'README.md', 'README.fr.md', 'VERSION.md', 'VERSION.fr.md', 'LICENSE', 'NOTICE'):
     shutil.copy2(ROOT / name, DESTINATION / name)
+for obsolete in ('assets/branding/cydsize.svg', 'Documentation/DocData/assets/cydsize.svg'):
+    (DESTINATION / obsolete).unlink(missing_ok=True)
 run([cmake_path(), '--install', 'build/native', '--config', 'Release', '--prefix', DESTINATION / 'sdk/cpp'])
 python = DESTINATION / 'runtime/python'
 python.mkdir(parents=True, exist_ok=True)

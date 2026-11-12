@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "localization.hpp"
+#include "platform.hpp"
 #include <cyui/Core.h>
 #include <imgui.h>
 #include <imgui_impl_dx11.h>
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <cstdint>
 #include <stdexcept>
 #include <vector>
 
@@ -36,6 +38,37 @@ bool create_device(HWND window) {
     auto result=D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,0,levels,2,D3D11_SDK_VERSION,&desc,&swap_chain,&device,&level,&context);
     if(FAILED(result))result=D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_WARP,nullptr,0,levels,2,D3D11_SDK_VERSION,&desc,&swap_chain,&device,&level,&context);
     return SUCCEEDED(result)&&create_target();
+}
+ComPtr<ID3D11ShaderResourceView> load_logo(HINSTANCE instance) {
+    ComPtr<ID3D11ShaderResourceView> view;
+    const auto resource = FindResourceW(instance, MAKEINTRESOURCEW(102), RT_RCDATA);
+    if (!resource) return view;
+    const auto size = SizeofResource(instance, resource);
+    const auto handle = LoadResource(instance, resource);
+    auto* bytes = static_cast<BYTE*>(LockResource(handle));
+    if (!bytes || !size) return view;
+    ComPtr<IWICImagingFactory> factory;
+    ComPtr<IWICStream> stream;
+    ComPtr<IWICBitmapDecoder> decoder;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    ComPtr<IWICFormatConverter> converter;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) ||
+        FAILED(factory->CreateStream(&stream)) || FAILED(stream->InitializeFromMemory(bytes, size)) ||
+        FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnLoad, &decoder)) ||
+        FAILED(decoder->GetFrame(0, &frame)) || FAILED(factory->CreateFormatConverter(&converter)) ||
+        FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))) return view;
+    UINT width = 0, height = 0;
+    if (FAILED(converter->GetSize(&width, &height)) || !width || !height || width > 4096 || height > 4096) return view;
+    std::vector<BYTE> pixels(static_cast<std::size_t>(width) * height * 4);
+    if (FAILED(converter->CopyPixels(nullptr, width * 4, static_cast<UINT>(pixels.size()), pixels.data()))) return view;
+    D3D11_TEXTURE2D_DESC description{};
+    description.Width = width; description.Height = height; description.MipLevels = description.ArraySize = 1;
+    description.Format = DXGI_FORMAT_R8G8B8A8_UNORM; description.SampleDesc.Count = 1;
+    description.Usage = D3D11_USAGE_IMMUTABLE; description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA data{pixels.data(), width * 4, 0};
+    ComPtr<ID3D11Texture2D> texture;
+    if (SUCCEEDED(device->CreateTexture2D(&description, &data, &texture))) device->CreateShaderResourceView(texture.Get(), nullptr, &view);
+    return view;
 }
 bool save_capture(const std::filesystem::path& path) {
     ComPtr<ID3D11Texture2D> back,staging;
@@ -71,12 +104,18 @@ LRESULT WINAPI window_proc(HWND window,UINT message,WPARAM wparam,LPARAM lparam)
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     int count=0;wchar_t** args=CommandLineToArgvW(GetCommandLineW(),&count);
-    std::filesystem::path scan_path,capture_path,history_directory;std::string language,theme;int page=0;
+    std::filesystem::path scan_path,capture_path,history_directory,initial_folder;std::string language,theme,view,types;int page=0;
+    int explorer_menu=0;
     bool show_map=false,show_details=false,panels_requested=false;
     int capture_width=1440,capture_height=940;
     for(int i=1;i<count;++i){
         const std::wstring option(args[i]);
         if(i+1<count&&option==L"--scan")scan_path=args[++i];
+        else if(i+1<count&&option==L"--view")view=cydsize::utf8(args[++i]);
+        else if(i+1<count&&option==L"--filter-types")types=cydsize::utf8(args[++i]);
+        else if(i+1<count&&option==L"--open-folder")initial_folder=args[++i];
+        else if(option==L"--register-explorer-menu")explorer_menu=1;
+        else if(option==L"--unregister-explorer-menu")explorer_menu=-1;
         else if(i+1<count&&option==L"--capture")capture_path=args[++i];
         else if(i+1<count&&option==L"--lang")language=cydsize::utf8(args[++i]);
         else if(i+1<count&&option==L"--theme")theme=cydsize::utf8(args[++i]);
@@ -93,10 +132,16 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     // This test renderer never opens an interactive application window.
     if(!capture_mode||history_directory.empty())return 4;
 #endif
+    if(explorer_menu){
+        try{platform::set_explorer_menu(explorer_menu>0);return 0;}
+        catch(...){return 5;}
+    }
     ImGui_ImplWin32_EnableDpiAwareness();
     const HRESULT com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOOPENFILEERRORBOX);
-    WNDCLASSEXW wc{sizeof(WNDCLASSEXW)};wc.style=CS_CLASSDC;wc.lpfnWndProc=window_proc;wc.hInstance=instance;wc.lpszClassName=L"CyDSizeWindow";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(101));
+    WNDCLASSEXW wc{sizeof(WNDCLASSEXW)};wc.style=CS_CLASSDC;wc.lpfnWndProc=window_proc;wc.hInstance=instance;wc.lpszClassName=L"CyDSizeWindow";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
+    wc.hIcon=static_cast<HICON>(LoadImageW(instance,MAKEINTRESOURCEW(101),IMAGE_ICON,GetSystemMetrics(SM_CXICON),GetSystemMetrics(SM_CYICON),0));
+    wc.hIconSm=static_cast<HICON>(LoadImageW(instance,MAKEINTRESOURCEW(101),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),0));
     RegisterClassExW(&wc);
     RECT rect{0,0,capture_mode?capture_width:1440,capture_mode?capture_height:940};AdjustWindowRectEx(&rect,WS_OVERLAPPEDWINDOW,FALSE,0);
     HWND window=CreateWindowW(wc.lpszClassName,L"CyDSize - Disk Space Analyzer",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,rect.right-rect.left,rect.bottom-rect.top,nullptr,nullptr,instance,nullptr);
@@ -108,10 +153,15 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     ImGui_ImplWin32_Init(window);ImGui_ImplDX11_Init(device.Get(),context.Get());
     int exit_code=0;
     try {
+        auto logo = load_logo(instance);
         Application app(window,capture_mode,history_directory);
         if(!language.empty())app.set_language(language);if(!theme.empty())app.set_theme(theme);
+        if(!logo)throw std::runtime_error("Cannot load application logo");
+        app.set_logo(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(logo.Get())));
         if(panels_requested)app.set_panels(show_map,show_details);
         if(!scan_path.empty())app.scan(scan_path);
+        if(!view.empty())app.set_explorer_mode(view=="folder");
+        app.set_type_filters(types);app.set_initial_folder(initial_folder);
         app.set_page(page);
         bool done=false;int stable_frames=0;const auto began=std::chrono::steady_clock::now();
         while(!done){
@@ -133,5 +183,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
         }
     }catch(const std::exception& e){if(!capture_mode)MessageBoxW(window,cydsize::from_utf8(app_locale::message(e.what())).c_str(),L"CyDSize",MB_OK|MB_ICONERROR);exit_code=1;}
     ImGui_ImplDX11_Shutdown();ImGui_ImplWin32_Shutdown();ImGui::DestroyContext();
-    target.Reset();swap_chain.Reset();context.Reset();device.Reset();DestroyWindow(window);UnregisterClassW(wc.lpszClassName,instance);if(SUCCEEDED(com))CoUninitialize();return exit_code;
+    target.Reset();swap_chain.Reset();context.Reset();device.Reset();DestroyWindow(window);UnregisterClassW(wc.lpszClassName,instance);
+    if(wc.hIcon)DestroyIcon(wc.hIcon);if(wc.hIconSm)DestroyIcon(wc.hIconSm);
+    if(SUCCEEDED(com))CoUninitialize();return exit_code;
 }

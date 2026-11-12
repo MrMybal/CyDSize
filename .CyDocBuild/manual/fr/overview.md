@@ -4,7 +4,7 @@ title: Bienvenue dans CyDSize
 description: Repérez les dossiers et fichiers qui occupent vos lecteurs Windows.
 section: Guides
 order: 0
-sourceRevision: 4
+sourceRevision: 5
 ---
 
 ## Votre disque en un coup d’œil {#getting-started}
@@ -20,7 +20,9 @@ Vous pouvez sélectionner plusieurs fichiers ou dossiers et les envoyer à la co
 
 ## Explorer les résultats {#explore}
 
-Développez un dossier avec sa flèche dans l’arborescence. Un clic droit permet de copier le chemin, d’afficher l’élément dans l’Explorateur, d’explorer le dossier ou d’accéder aux actions de corbeille. **Analyser / Arrêter** garde la même place dans la barre du haut et contrôle toujours l’analyse.
+Choisissez **Arborescence** pour développer les dossiers avec leurs flèches, ou **Vue dossier** pour ne voir que le contenu du dossier courant. Double-cliquez sur un dossier pour y entrer. **Retour** (Alt+Gauche) revient au dossier précédemment visité ; la flèche vers le haut (Alt+Haut) ouvre son parent et le bouton d’accueil revient à la racine de l’analyse. Le mode de vue est mémorisé.
+
+Dans **Types de fichiers**, recherchez une extension et cochez plusieurs types pour les combiner. Double-cliquez sur un type, ou cliquez sur **Voir les fichiers**, pour ouvrir l’explorateur avec les types sélectionnés. **Réinitialiser les filtres** efface les types sélectionnés et la recherche de noms. L’arborescence conserve les dossiers ancêtres des fichiers correspondants. Un clic droit permet de copier le chemin, d’afficher l’élément dans l’Explorateur Windows, d’explorer le dossier ou d’accéder aux actions de corbeille. **Analyser / Arrêter** garde la même place dans la barre du haut et contrôle toujours l’analyse.
 
 La barre d’état, sur une ligne tout en bas, affiche l’état de l’analyse, la taille logique totale, les compteurs de fichiers/dossiers et la durée. Le compteur d’erreurs ouvre **Erreurs d’analyse**. Le dossier en cours de lecture apparaît dans la place restante ou son infobulle.
 
@@ -38,6 +40,7 @@ Consultez [Lancer une analyse](doc:scanning) pour la progression et les erreurs 
 | F5 | Relancer l’analyse du chemin courant |
 | Ctrl+E | Exporter une analyse terminée ou arrêtée en CSV |
 | Alt+Haut | Revenir au dossier parent dans l’explorateur |
+| Alt+Gauche | Revenir au dossier précédemment visité |
 | F1 | Ouvrir ce manuel |
 | Ctrl+clic / Maj+clic | Ajouter ou retirer un élément / sélectionner une plage visible |
 | Ctrl+A | Sélectionner les lignes courantes ou la liste des gros fichiers |
@@ -51,4 +54,8 @@ Dans **Options**, choisissez le français ou l’anglais, l’un des cinq thème
 
 Vous pouvez enregistrer le chemin courant, le nombre de threads et la limite d’éléments dans une configuration JSON. Le chargement remplit les paramètres sans lancer d’analyse.
 
+Dans **Options → Explorateur Windows**, ajoutez ou retirez **CyDSize get** du menu contextuel de l’utilisateur Windows courant. Cette entrée lance une analyse avec élévation du dossier, du lecteur ou du fond de dossier choisi. Sous Windows 11, elle se trouve dans **Afficher plus d’options**. Ajoutez-la depuis le dossier portable que vous comptez conserver ; si vous déplacez l’application, ajoutez-la de nouveau depuis son nouvel emplacement.
+
 Pour les scripts et les assistants, consultez [MCP, CLI et Python](doc:automation) et le [SDK C++](doc:cpp-sdk).
+
+CyDSize et ses SDK sont distribués sous GNU GPLv3 (`GPL-3.0-only`). Copyright (C) 2026 CyDSize contributors. La redistribution et la modification sont permises selon cette licence ; le logiciel est fourni sans garantie. **Options → Licences** ouvre le texte intégral de la licence de l’application. Les dépendances conservent leurs propres notices.

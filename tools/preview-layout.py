@@ -7,7 +7,7 @@ from build import ROOT
 renderer = ROOT / 'build/native/preview/Release/cydsize-ui-preview.exe'
 if not renderer.is_file():
     raise SystemExit('First run python tools/build-ui-preview.py')
-output = ROOT / 'artifacts/layout-0.2.4'
+output = ROOT / 'artifacts/layout-0.2.5'
 output.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(prefix='fixture-', dir=output) as temporary:
     fixture = Path(temporary)

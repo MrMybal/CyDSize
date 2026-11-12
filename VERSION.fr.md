@@ -1,4 +1,4 @@
-# CyDSize 0.2.4
+# CyDSize 0.2.5
 
 [English](VERSION.md) · **EN DÉVELOPPEMENT**
 
@@ -9,6 +9,11 @@ Aucune version précompilée n’est encore publiée sur GitHub ; le dépôt con
 
 ## Changements
 
+- Vues arborescence/dossier avec navigation au double-clic, historique et pourcentages relatifs au dossier.
+- Types de fichiers recherchables avec cases à cocher, filtres combinés, accès à l’explorateur et remise à zéro.
+- Entrée CyDSize get par utilisateur pour les dossiers et lecteurs Windows, avec ajout/retrait depuis les options.
+- Licence de l’application et des SDK passée à GNU GPLv3 (GPL-3.0-only) ; notices des dépendances conservées.
+- Monogramme Cy blanc sur les blocs bleus/vert dans l’interface, l’icône Windows et la documentation.
 - Anglais au premier lancement et traductions françaises complètes des textes de l’application, y compris les erreurs des tâches, les thèmes et le titre de fenêtre.
 - Grande liste compacte, commande d’analyse/arrêt fixe, carte/détails masquables et résumé sur une ligne en bas.
 - Analyses de métadonnées en arrière-plan avec progression/annulation et plafond par défaut de 80 millions d’entrées conservées. L’ancien défaut de 8 millions est migré automatiquement.

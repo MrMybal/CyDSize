@@ -4,7 +4,7 @@ title: Comprendre les tailles
 description: Taille logique, capacité des lecteurs, liens et carte de l’espace.
 section: Guides
 order: 2
-sourceRevision: 1
+sourceRevision: 2
 ---
 
 ## Taille logique {#logical}
@@ -23,7 +23,7 @@ Le total analysé peut différer de l’espace utilisé à cause des refus d’a
 
 ## Pourcentages et carte {#map}
 
-La colonne **Part** compare chaque élément à la racine d’exploration courante. Le panneau de sélection compare l’élément à la totalité de l’analyse. La carte représente les enfants immédiats du dossier courant. Une taille nulle n’a pas de surface visible. Les couleurs distinguent les éléments sans indiquer si leur suppression est sûre.
+La colonne **Part** compare chaque élément au dossier d’exploration courant. En **Vue dossier**, ouvrir un dossier recalcule la part de chaque enfant dans ce dossier, y compris dans les détails de sélection. En arborescence, les détails de sélection comparent l’élément à la totalité de l’analyse. Le filtre ne modifie pas le total du dossier utilisé comme dénominateur. La carte représente les enfants immédiats du dossier courant. Une taille nulle n’a pas de surface visible. Les couleurs distinguent les éléments sans indiquer si leur suppression est sûre.
 
 La carte affiche au maximum 128 éléments individuels. Les autres petites entrées sont regroupées dans **Autres éléments**, en conservant leur surface cumulée. L’arborescence et le CSV contiennent toujours toutes les entrées conservées.
 

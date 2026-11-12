@@ -124,15 +124,18 @@ void Application::select_node(NodeId id,bool context){
 void Application::recycle_selection(const ScanResult&r){
     std::vector<TrashRequest> requests;
     const bool root_allowed=r.root!=r.root.root_path();
+    const explorer_model::Filter filter{page_==0?explorer_model::lowercase(search_.data()):std::string(),page_==0?type_filters_:std::unordered_set<std::string>()};
     for(auto id:selected_nodes_){
         if(id>=r.nodes.size()||(!id&&!root_allowed)||r.nodes[id].reparse)continue;
+        if(filter.active()&&r.nodes[id].directory)continue;
+        if(filter.active()&&!filter.matches(r.nodes[id]))continue;
         const auto* task=task_for_node(r,id);if(task&&(trash_pending(*task)||task->in_bin))continue;
         bool covered=false;
         for(auto parent=r.nodes[id].parent;parent!=no_node;parent=r.nodes[parent].parent)
-            if(selected_nodes_.count(parent)&&(parent||root_allowed)){covered=true;break;}
+            if(!filter.active()&&selected_nodes_.count(parent)&&(parent||root_allowed)){covered=true;break;}
         if(!covered)requests.push_back({r.path(id),r.nodes[id].bytes,r.nodes[id].modified});
     }
-    if(requests.empty()){cyui::notify(t("No recyclable selected items"),cyui::Tone::info);return;}
+    if(requests.empty()){cyui::notify(t(filter.active()?"Select files to recycle while a filter is active.":"No recyclable selected items"),cyui::Tone::info);return;}
     pending_recycles_.insert(pending_recycles_.end(),requests.begin(),requests.end());
 }
 void Application::cancel_selection(const ScanResult&r){
@@ -144,7 +147,7 @@ void Application::selection_bar(const ScanResult&r){
     if(!ImGui::GetIO().WantTextInput){
         if(ImGui::GetIO().KeyCtrl&&ImGui::IsKeyPressed(ImGuiKey_A)){
             selected_nodes_.clear();if(page_==1)for(auto id:largest_order_)selected_nodes_.insert(id);
-            else for(const auto&row:flat_rows_)if(row.first)selected_nodes_.insert(row.first);
+            else for(const auto&row:flat_rows_)if(row.first&&((type_filters_.empty()&&!search_[0])||!r.nodes[row.first].directory))selected_nodes_.insert(row.first);
         }
         if(ImGui::IsKeyPressed(ImGuiKey_Delete)&&trash_view_.ready&&trash_view_.storage_error.empty())recycle_selection(r);
     }
@@ -162,7 +165,7 @@ void Application::selection_bar(const ScanResult&r){
 void Application::item_actions(const ScanResult&r,NodeId id){
     if(ImGui::MenuItem(t("Copy path")))ImGui::SetClipboardText(utf8(r.path(id)).c_str());
     if(ImGui::MenuItem(t("Show in Explorer")))platform::reveal(r.path(id));
-    if(r.nodes[id].directory&&!r.nodes[id].reparse&&ImGui::MenuItem(t("Explore this folder")))scope_=id;
+    if(r.nodes[id].directory&&!r.nodes[id].reparse&&ImGui::MenuItem(t("Explore this folder")))pending_folder_=id;
     ImGui::Separator();
     if(ImGui::MenuItem(t("Move selection to Recycle Bin"),t("Delete"),false,trash_view_.ready&&trash_view_.storage_error.empty()))recycle_selection(r);
     std::unordered_set<std::string> cancellable,restorable;

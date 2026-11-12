@@ -16,6 +16,6 @@ for (const locale of ['en', 'fr']) {
   const link = createLink({locale, pageId:'overview', anchor:'getting-started'}, 'file:///D:/CyDSize/Documentation/Documentation.html');
   assert.equal(parseLink(link.slice(link.indexOf('#'))).anchor, 'getting-started');
 }
-for (const file of ['Documentation.html', 'DocData/data.js', 'DocData/viewer.js', 'DocData/viewer.css', 'DocData/assets/cydsize.svg'])
+for (const file of ['Documentation.html', 'DocData/data.js', 'DocData/viewer.js', 'DocData/viewer.css', 'DocData/assets/cydsize.png'])
   await access(new URL('../Documentation/' + file, import.meta.url));
 console.log('PASS: 12 manual pages, complete EN/FR coverage, search, explicit anchors, routes and offline export files.');

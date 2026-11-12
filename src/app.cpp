@@ -3,9 +3,11 @@
 #include "localization.hpp"
 #include <cyui/Core.h>
 #include <imgui_impl_win32.h>
+#include <shellapi.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <cstring>
 #include <fstream>
 #include <iomanip>
@@ -76,6 +78,7 @@ void register_language() {
         {"Configuration saved", "Configuration enregistrée"}, {"Configuration loaded", "Configuration chargée"},
         {"Scan finished", "Analyse terminée"}, {"Scan cancelled", "Analyse annulée"},
         {"Could not open documentation", "Impossible d’ouvrir la documentation"},
+        {"Cannot load application logo", "Impossible de charger le logo de l’application"},
         {"Could not open Explorer", "Impossible d’ouvrir l’Explorateur"}, {"No files yet", "Aucun fichier pour le moment"},
         {"Start a scan to find your largest files.", "Lancez une analyse pour trouver vos plus gros fichiers."},
         {"Start a scan to see the distribution by file type.", "Lancez une analyse pour voir la répartition par type de fichier."},
@@ -86,6 +89,24 @@ void register_language() {
         {"Hide space map", "Masquer la carte"}, {"Hide details", "Masquer les détails"},
         {"Choose a drive", "Choisir un lecteur"}, {"Metadata scan", "Analyse des métadonnées"},
         {"Partial results", "Résultats partiels"},
+        {"Tree", "Arborescence"}, {"Folder view", "Vue dossier"}, {"Back", "Retour"},
+        {"Back to previous folder (Alt+Left)", "Revenir au dossier précédent (Alt+Gauche)"},
+        {"of current folder", "du dossier courant"}, {"Search file types...", "Rechercher un type…"},
+        {"Reset filters", "Réinitialiser les filtres"}, {"Show files", "Voir les fichiers"},
+        {"Selected file types", "Types de fichiers sélectionnés"},
+        {"Double-click a type to show its files. Check several types to combine them.", "Double-cliquez sur un type pour voir ses fichiers. Cochez plusieurs types pour les combiner."},
+        {"Filtering files...", "Filtrage des fichiers…"},
+        {"Filters apply to files. Folder totals include all contents.", "Les filtres portent sur les fichiers. Les totaux des dossiers incluent tout leur contenu."},
+        {"Select files to recycle while a filter is active.", "Sélectionnez des fichiers à mettre à la corbeille lorsqu’un filtre est actif."},
+        {"Windows Explorer", "Explorateur Windows"},
+        {"Add Explorer context menu", "Ajouter au menu contextuel de Windows"},
+        {"Remove Explorer context menu", "Retirer du menu contextuel de Windows"},
+        {"Explorer context menu added", "Entrée ajoutée au menu contextuel de Windows"},
+        {"Explorer context menu removed", "Entrée retirée du menu contextuel de Windows"},
+        {"Cannot update Explorer context menu", "Impossible de modifier le menu contextuel de Windows"},
+        {"Open application license", "Ouvrir la licence de l’application"},
+        {"You may redistribute and modify CyDSize under GPLv3. This software comes with no warranty.", "Vous pouvez redistribuer et modifier CyDSize sous GPLv3. Ce logiciel est fourni sans garantie."},
+        {"CyDSize get starts a scan from a folder, drive or folder background. On Windows 11, use Show more options.", "CyDSize get lance une analyse depuis un dossier, un lecteur ou le fond d’un dossier. Sous Windows 11, utilisez Afficher plus d’options."},
         {"Documentation", "Documentation"}, {"Delete", "Suppr"}, {"Navy", "Bleu nuit"}, {"Mid grey", "Gris moyen"},
         {"Light grey", "Gris clair"}, {"Amber night", "Nuit ambrée"}, {"Violet", "Violet"},
         {"A scan is already running", "Une analyse est déjà en cours"},
@@ -142,7 +163,8 @@ void Application::set_language(const std::string& locale) {
 }
 void Application::scan(const std::filesystem::path& path) {
     try {
-        scanner_.start(path, scan_options_); was_running_ = true; selected_ = scope_ = 0; search_[0] = 0;
+        scanner_.start(path, scan_options_); was_running_ = true; selected_ = navigation_.current = 0; search_[0] = 0;
+        navigation_.reset(); filter_build_.reset(); pending_folder_=no_node; matching_.clear();
         sorted_.clear(); expanded_.clear(); expanded_.insert(0); rows_dirty_=true; map_scope_=row_scope_=no_node; cache_revision_ = UINT64_MAX; page_ = 0;
         selected_nodes_={0};selection_anchor_=no_node;node_tasks_.clear();scan_dirty_=false;scan_started_at_=trash_now_ms();scan_root_key_=trash_path_key(std::filesystem::absolute(path));trash_revision_=UINT64_MAX;
         strcpy_s(path_.data(), path_.size(), utf8(std::filesystem::absolute(path).lexically_normal()).c_str());
@@ -214,6 +236,14 @@ void Application::draw() {
           scanner_.visit([&](const ScanResult& result) { statistics(result); });
           ImGui::EndChild(); }
     }
+    if(pending_folder_!=no_node){const auto id=pending_folder_;pending_folder_=no_node;scanner_.visit([&](const auto& r){open_folder(r,id);});}
+    if(!initial_folder_.empty()&&!scanner_.running()){
+        const auto desired=initial_folder_;initial_folder_.clear();
+        scanner_.visit([&](const auto& r){
+            const auto target=(desired.is_absolute()?desired:r.root/desired).lexically_normal();
+            for(NodeId id=0;id<r.nodes.size();++id)if(r.nodes[id].directory&&r.nodes[id].name==utf8(target.filename())&&r.path(id).lexically_normal()==target){open_folder(r,id);break;}
+        });
+    }
     ImGui::End(); cyui::renderNotifications();
     // All operations that acquire scanner locks or open native dialogs run after visit().
     if (pending_csv_) { pending_csv_ = false; export_report(false); }
@@ -227,13 +257,10 @@ void Application::draw() {
     for(const auto&id:pending_cancels_)trash_->cancel(id);pending_cancels_.clear();
 }
 void Application::sidebar() {
-    const auto& p = cyui::palette();
     cyui::ScopedVar spacing(ImGuiStyleVar_ItemSpacing, cyui::dp(8, 8));
     ImGui::SetCursorPos(cyui::dp(20, 25));
     auto origin = ImGui::GetCursorScreenPos(); auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(origin, {origin.x + cyui::dp(13), origin.y + cyui::dp(31)}, p.accent, cyui::dp(3));
-    draw->AddRectFilled({origin.x + cyui::dp(17), origin.y}, {origin.x + cyui::dp(33), origin.y + cyui::dp(14)}, p.info, cyui::dp(3));
-    draw->AddRectFilled({origin.x + cyui::dp(17), origin.y + cyui::dp(18)}, {origin.x + cyui::dp(33), origin.y + cyui::dp(31)}, p.success, cyui::dp(3));
+    draw->AddImage(logo_, origin, {origin.x + cyui::dp(36), origin.y + cyui::dp(36)});
     ImGui::Dummy(cyui::dp(36, 33)); ImGui::SameLine();
     cyui::heading("CyDSize", 1);
     ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("%s", translated("Disk space analyzer"));
@@ -249,7 +276,7 @@ void Application::sidebar() {
     if (cyui::sidebarItem(cyui::icon::settings, trLabel("Options").c_str(), page_ == 4)) page_ = 4;
     if (cyui::sidebarItem(cyui::icon::code, trLabel("MCP / SDK").c_str(), page_ == 5)) page_ = 5;
     if (cyui::sidebarItem(cyui::icon::help, trLabel("Documentation").c_str(), false)) help();
-    cyui::space(8); ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("v0.2.4  /  %s", translated("Portable / local"));
+    cyui::space(8); ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("v0.2.5  /  %s", translated("Portable / local"));
 }
 void Application::toolbar() {
     cyui::ScopedVar padding(ImGuiStyleVar_WindowPadding, cyui::dp(8, 7));
@@ -315,18 +342,43 @@ void Application::statistics(const ScanResult& r) {
         }
     }
 }
-void Application::refresh_cache(const ScanResult& r) {
-    if (cache_revision_ == r.revision && cached_search_ == search_.data()) return;
-    if (r.state == ScanState::running && cached_search_ == search_.data() && ImGui::GetTime() - cache_time_ < .65) return;
-    sorted_.clear(); rows_dirty_=true; map_scope_=no_node; cache_revision_ = r.revision; cache_time_ = ImGui::GetTime(); cached_search_ = search_.data();
-    matching_.clear();
-    if (!cached_search_.empty()) {
-        matching_.resize(r.nodes.size()); const auto needle = lowercase(cached_search_);
-        for (std::size_t i = r.nodes.size(); i-- > 0;) {
-            if (lowercase(r.nodes[i].name).find(needle) != std::string::npos) matching_[i] = 1;
-            if (matching_[i] && r.nodes[i].parent != no_node) matching_[r.nodes[i].parent] = 1;
-        }
+void Application::set_type_filters(const std::string& types) {
+    type_filters_.clear(); std::istringstream input(types); std::string type;
+    while(std::getline(input,type,',')) {
+        const auto first=type.find_first_not_of(" \t"); if(first==std::string::npos)continue;
+        type=lowercase(type.substr(first,type.find_last_not_of(" \t")-first+1));
+        if(type!="(none)"&&type.front()!='.')type.insert(type.begin(),'.');
+        type_filters_.insert(type);
     }
+    rows_dirty_=true;
+}
+void Application::reset_filters() {
+    type_filters_.clear();search_[0]=type_search_[0]=0;filter_build_.reset();
+    cache_revision_=UINT64_MAX;cache_time_=-1;matching_.clear();rows_dirty_=true;
+    selected_nodes_.clear();selection_anchor_=no_node;
+}
+void Application::open_folder(const ScanResult& r,NodeId id,bool back) {
+    if(!(back?navigation_.back(r):navigation_.open(r,id)))return;
+    selected_=navigation_.current;selected_nodes_.clear();selection_anchor_=no_node;
+    rows_dirty_=true;reset_scroll_=true;map_scope_=no_node;
+}
+void Application::refresh_cache(const ScanResult& r) {
+    const bool changed=cached_search_!=search_.data()||cached_types_!=type_filters_;
+    if(changed){filter_build_.reset();selected_nodes_.clear();selection_anchor_=no_node;}
+    if(!filter_build_) {
+        if(cache_revision_==r.revision&&!changed)return;
+        if(r.state==ScanState::running&&!changed&&ImGui::GetTime()-cache_time_<.65)return;
+        sorted_.clear();rows_dirty_=true;map_scope_=no_node;
+        cache_revision_=r.revision;cache_time_=ImGui::GetTime();cached_search_=search_.data();cached_types_=type_filters_;
+        if(cached_search_.empty()&&cached_types_.empty()){matching_.clear();return;}
+        filter_build_.emplace(r.nodes.size(),explorer_model::Filter{cached_search_,cached_types_});
+    }
+    const auto start=std::chrono::steady_clock::now();
+    do {
+        if(filter_build_->step(r,2048)){
+            matching_=std::move(filter_build_->mask);filter_build_.reset();rows_dirty_=true;cache_time_=ImGui::GetTime();return;
+        }
+    } while(std::chrono::steady_clock::now()-start<std::chrono::milliseconds(4));
 }
 const std::vector<NodeId>& Application::sorted(const ScanResult& r, NodeId id) {
     auto existing = sorted_.find(id); if (existing != sorted_.end()) return existing->second;
@@ -343,13 +395,19 @@ const std::vector<NodeId>& Application::sorted(const ScanResult& r, NodeId id) {
     return sorted_.emplace(id, std::move(ids)).first->second;
 }
 void Application::explorer(const ScanResult& r) {
-    if (scope_ >= r.nodes.size()) scope_ = 0; if (selected_ >= r.nodes.size()) selected_ = scope_;
-    { cyui::ScopedDisabled disabled(scope_ == 0);
-      if (cyui::iconButton(cyui::icon::chevronUp, translated("Parent folder (Alt+Up)")) ||
-          (scope_ != 0 && ImGui::GetIO().KeyAlt && ImGui::IsKeyPressed(ImGuiKey_UpArrow))) { scope_ = r.nodes[scope_].parent; selected_ = scope_; } }
-    ImGui::SameLine(); if (cyui::iconButton(cyui::icon::home, translated("Scan root"))) { scope_ = 0; selected_ = 0; }
+    if (navigation_.current >= r.nodes.size()) navigation_.current = 0; if (selected_ >= r.nodes.size()) selected_ = navigation_.current;
+    { cyui::ScopedDisabled disabled(navigation_.previous.empty());
+      if(cyui::button(trLabel("Back").c_str())||(!ImGui::GetIO().WantTextInput&&ImGui::GetIO().KeyAlt&&ImGui::IsKeyPressed(ImGuiKey_LeftArrow)))open_folder(r,0,true);
+      cyui::tooltip(translated("Back to previous folder (Alt+Left)")); }
     ImGui::SameLine();
-    const auto scope_path = utf8(r.path(scope_));
+    { cyui::ScopedDisabled disabled(navigation_.current == 0);
+      if (cyui::iconButton(cyui::icon::chevronUp, translated("Parent folder (Alt+Up)")) ||
+          (navigation_.current != 0 && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyAlt && ImGui::IsKeyPressed(ImGuiKey_UpArrow))) open_folder(r,r.nodes[navigation_.current].parent); }
+    ImGui::SameLine(); if (cyui::iconButton(cyui::icon::home, translated("Scan root"))) open_folder(r,0);
+    ImGui::SameLine();if(cyui::button(trLabel("Tree").c_str(),folder_view_?cyui::Variant::ghost:cyui::Variant::primary))set_explorer_mode(false);
+    ImGui::SameLine();if(cyui::button(trLabel("Folder view").c_str(),folder_view_?cyui::Variant::primary:cyui::Variant::ghost))set_explorer_mode(true);
+    ImGui::SameLine();
+    const auto scope_path = utf8(r.path(navigation_.current));
     const float tabs_width = cyui::buttonWidth(translated("Space map")) + cyui::buttonWidth(translated("Details")) + cyui::dp(24);
     const float path_width = std::max(cyui::dp(60), ImGui::GetContentRegionAvail().x - tabs_width);
     ImGui::AlignTextToFramePadding();
@@ -362,7 +420,21 @@ void Application::explorer(const ScanResult& r) {
     const float filter_width = std::max(cyui::dp(100), ImGui::GetContentRegionAvail().x - folders_width - selection_width);
     if (cyui::searchField("##search", search_.data(), static_cast<int>(search_.size()), translated("Search names..."), filter_width)) { cache_time_ = -1; refresh_cache(r); }
     ImGui::SameLine(); ImGui::Checkbox(trLabel("Folders only").c_str(), &show_only_folders_);
-    ImGui::SameLine(); selection_bar(r);
+    ImGui::SameLine();if(!filter_build_)selection_bar(r);
+    if(!type_filters_.empty()){
+        std::string types;std::vector<std::string> ordered(type_filters_.begin(),type_filters_.end());std::sort(ordered.begin(),ordered.end());
+        for(const auto& type:ordered){if(!types.empty())types+=", ";types+=type=="(none)"?tr("No extension"):type;}
+        if(cyui::button(trLabel("Reset filters").c_str())){reset_filters();refresh_cache(r);}
+        ImGui::SameLine();const auto label=tr("Selected file types")+": "+types;
+        const auto width=ImGui::GetContentRegionAvail().x;
+        cyui::clippedText(ImGui::GetWindowDrawList(),ImGui::GetCursorScreenPos(),width,cyui::palette().info,label.c_str());
+        ImGui::Dummy({width,ImGui::GetFrameHeight()});cyui::tooltip((label+"\n"+tr("Filters apply to files. Folder totals include all contents.")).c_str());
+    }
+    if(filter_build_){
+        cyui::textDim("%s",translated("Filtering files..."));
+        const float fraction=filter_build_->mask.empty()?1.f:1.f-float(double(filter_build_->remaining)/filter_build_->mask.size());
+        cyui::progressBar(fraction,{-1,ImGui::GetTextLineHeight()});return;
+    }
     const float details_width = show_details_ ? std::min(cyui::dp(270), ImGui::GetContentRegionAvail().x * .32f) : 0;
     const float main_width = details_width ? ImGui::GetContentRegionAvail().x - details_width - cyui::dp(10) : 0;
     ImGui::BeginChild("exploration", {main_width, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
@@ -380,22 +452,26 @@ void Application::explorer(const ScanResult& r) {
         ImGui::TableSetupColumn(translated("Folders"), ImGuiTableColumnFlags_PreferSortDescending, .8f, 4);
         ImGui::TableSetupColumn(translated("Task"), ImGuiTableColumnFlags_NoSort, 1.7f, 5);
         ImGui::TableSetupScrollFreeze(0, 1); ImGui::TableHeadersRow();
+        if(reset_scroll_){ImGui::SetScrollY(0);reset_scroll_=false;}
         if (auto* specs = ImGui::TableGetSortSpecs(); specs && specs->SpecsDirty && specs->SpecsCount) {
             const auto& sort = specs->Specs[0]; sort_column_ = sort.ColumnUserID; sort_descending_ = sort.SortDirection == ImGuiSortDirection_Descending;
             sorted_.clear(); rows_dirty_=true; specs->SpecsDirty = false;
         }
-        if(rows_dirty_ || row_scope_!=scope_ || row_folder_filter_!=show_only_folders_){
-            flat_rows_.clear();expanded_.insert(scope_);
+        if(rows_dirty_ || row_scope_!=navigation_.current || row_folder_filter_!=show_only_folders_ || row_folder_view_!=folder_view_){
+            flat_rows_.clear();expanded_.insert(navigation_.current);
             std::function<void(NodeId,unsigned)> flatten=[&](NodeId id,unsigned depth){
                 if(depth>80)return;
                 const auto& node=r.nodes[id];
                 if(show_only_folders_&&!node.directory)return;
                 if(!matching_.empty()&&(id>=matching_.size()||!matching_[id]))return;
                 flat_rows_.emplace_back(id,depth);
-                if(node.directory&&!node.reparse&&(expanded_.count(id)||!cached_search_.empty()))
+                if(node.directory&&!node.reparse&&(expanded_.count(id)||!cached_search_.empty()||!cached_types_.empty()))
                     for(auto child:sorted(r,id))flatten(child,depth+1);
             };
-            flatten(scope_,0);rows_dirty_=false;row_scope_=scope_;row_folder_filter_=show_only_folders_;
+            if(folder_view_){
+                for(auto id:sorted(r,navigation_.current))if((!show_only_folders_||r.nodes[id].directory)&&(matching_.empty()||(id<matching_.size()&&matching_[id])))flat_rows_.emplace_back(id,0);
+            }else flatten(navigation_.current,0);
+            rows_dirty_=false;row_scope_=navigation_.current;row_folder_filter_=show_only_folders_;row_folder_view_=folder_view_;
         }
         ImGuiListClipper clip;clip.Begin(static_cast<int>(flat_rows_.size()));
         while(clip.Step())for(int i=clip.DisplayStart;i<clip.DisplayEnd;++i){
@@ -423,18 +499,19 @@ void Application::tree_row(const ScanResult& r, NodeId id, unsigned depth) {
     ImGui::TableNextRow(0, ImGui::GetFrameHeight()); ImGui::TableNextColumn();
     cyui::ScopedID scope(static_cast<int>(id));
     auto flags = ImGuiTreeNodeFlags_SpanFullWidth | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_FramePadding;
-    if (!n.directory || n.reparse || n.children.empty()) flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
+    if (folder_view_ || !n.directory || n.reparse || n.children.empty()) flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
     if (selected_nodes_.count(id)) flags |= ImGuiTreeNodeFlags_Selected;
-    ImGui::SetNextItemOpen(expanded_.count(id)!=0 || !cached_search_.empty());
+    ImGui::SetNextItemOpen(expanded_.count(id)!=0 || !cached_search_.empty() || !cached_types_.empty());
     ImGui::SetCursorPosX(ImGui::GetCursorPosX()+depth*ImGui::GetTreeNodeToLabelSpacing());
-    const auto name = depth == 0 ? utf8(r.path(id)) : n.name;
+    const auto name = !folder_view_ && depth == 0 ? utf8(r.path(id)) : n.name;
     const auto label = (cyui::iconsAvailable() ? std::string(n.reparse ? cyui::icon::link : n.directory ? cyui::icon::folder : cyui::icon::document) + "  " : "") + name + "###row";
     const bool open = ImGui::TreeNodeEx(label.c_str(), flags);
-    if(n.directory&&!n.reparse&&!n.children.empty()&&cached_search_.empty()){
+    if(!folder_view_&&n.directory&&!n.reparse&&!n.children.empty()&&cached_search_.empty()&&cached_types_.empty()){
         const bool expanded=expanded_.count(id)!=0;
         if(open!=expanded){if(open)expanded_.insert(id);else expanded_.erase(id);rows_dirty_=true;}
     }
     if (ImGui::IsItemClicked()&&!ImGui::IsItemToggledOpen()) select_node(id);
+    if(n.directory&&!n.reparse&&ImGui::IsItemHovered()&&ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))pending_folder_=id;
     cyui::tooltip(name.c_str());
     if (ImGui::BeginPopupContextItem("actions")) {
         select_node(id,true);item_actions(r,id);
@@ -443,7 +520,7 @@ void Application::tree_row(const ScanResult& r, NodeId id, unsigned depth) {
     ImGui::TableNextColumn();
     cyui::textColoured(n.inaccessible ? cyui::palette().warning : n.reparse ? cyui::palette().textFaint : cyui::palette().text, "%s", format_bytes(n.bytes).c_str());
     ImGui::TableNextColumn();
-    const double fraction = r.nodes[scope_].bytes ? double(n.bytes) / r.nodes[scope_].bytes : 0;
+    const double fraction = explorer_model::share(r,id,row_scope_);
     char percent[32]; snprintf(percent, sizeof(percent), "%.1f%%", fraction * 100);
     cyui::progressBar(float(fraction), {ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight()}, percent, id == selected_ ? cyui::Tone::accent : cyui::Tone::neutral);
     ImGui::TableNextColumn(); if (n.directory) cyui::textDim("%s", number(n.files).c_str());
@@ -451,16 +528,16 @@ void Application::tree_row(const ScanResult& r, NodeId id, unsigned depth) {
     ImGui::TableNextColumn();task_badge(task_for_node(r,id));
 }
 void Application::treemap(const ScanResult& r, ImVec2 size) {
-    if(map_scope_!=scope_){
+    if(map_scope_!=navigation_.current){
         map_ids_.clear();long double total=0;
-        for(auto id:r.nodes[scope_].children)if(r.nodes[id].bytes){map_ids_.push_back(id);total+=r.nodes[id].bytes;}
+        for(auto id:r.nodes[navigation_.current].children)if(r.nodes[id].bytes){map_ids_.push_back(id);total+=r.nodes[id].bytes;}
         const auto count=std::min<std::size_t>(128,map_ids_.size());
         std::partial_sort(map_ids_.begin(),map_ids_.begin()+count,map_ids_.end(),[&](auto a,auto b){return r.nodes[a].bytes>r.nodes[b].bytes;});
         const bool grouped=map_ids_.size()>count;map_ids_.resize(count);
         map_prefix_.assign(1,0);
         for(auto id:map_ids_)map_prefix_.push_back(map_prefix_.back()+r.nodes[id].bytes);
         if(grouped){map_ids_.push_back(no_node);map_prefix_.push_back(total);}
-        map_scope_=scope_;
+        map_scope_=navigation_.current;
     }
     const auto& ids=map_ids_;const auto& prefix=map_prefix_;
     if (ids.empty()) { cyui::emptyState(translated("No file data yet"), translated("Empty folders and skipped links have no area on the map.")); return; }
@@ -507,7 +584,7 @@ void Application::treemap(const ScanResult& r, ImVec2 size) {
         const auto& node = r.nodes[hovered_node];
         ImGui::BeginTooltip(); ImGui::TextUnformatted(node.name.c_str()); cyui::textDim("%s",format_bytes(node.bytes).c_str()); ImGui::EndTooltip();
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) select_node(hovered_node);
-        if (node.directory && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) { selected_=scope_=hovered_node;selected_nodes_={hovered_node}; }
+        if (node.directory && !node.reparse && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) pending_folder_=hovered_node;
         if(ImGui::IsMouseClicked(ImGuiMouseButton_Right)){select_node(hovered_node,true);ImGui::OpenPopup("map_actions");}
     }
     if(ImGui::BeginPopup("map_actions")){item_actions(r,selected_);ImGui::EndPopup();}
@@ -523,13 +600,13 @@ void Application::details(const ScanResult& r) {
         task_badge(task_for_node(r,selected_));
         cyui::badge(translated(node.reparse ? "Link skipped" : node.directory ? "Folder" : "File"), node.reparse ? cyui::Tone::warning : cyui::Tone::info);
         cyui::space(8); ImGui::TextWrapped("%s",node.name.c_str()); cyui::heading(format_bytes(node.bytes).c_str(),1);
-        const double fraction = r.nodes[0].bytes ? double(node.bytes)/r.nodes[0].bytes : 0;
-        cyui::textDim("%.1f%% %s",fraction*100,translated("of scan total"));
+        const double fraction = explorer_model::share(r,selected_,folder_view_?navigation_.current:0);
+        cyui::textDim("%.1f%% %s",fraction*100,translated(folder_view_?"of current folder":"of scan total"));
         cyui::divider(); text_readonly("##selectedpath",utf8(r.path(selected_)),{ImGui::GetContentRegionAvail().x,cyui::dp(80)});
         if (cyui::button(trLabel("Copy path").c_str(),cyui::Variant::secondary,{-1,0})) { ImGui::SetClipboardText(utf8(r.path(selected_)).c_str()); cyui::notify(translated("Copied")); }
         if (cyui::button(trLabel("Show in Explorer").c_str(),cyui::Variant::secondary,{-1,0}))
             if (!platform::reveal(r.path(selected_))) cyui::notify(translated("Could not open Explorer"),cyui::Tone::warning);
-        if (node.directory && !node.reparse && cyui::button(trLabel("Explore this folder").c_str(),cyui::Variant::outline,{-1,0})) scope_ = selected_;
+        if (node.directory && !node.reparse && cyui::button(trLabel("Explore this folder").c_str(),cyui::Variant::outline,{-1,0})) pending_folder_ = selected_;
         if (node.inaccessible) cyui::badge(translated("Access issue"),cyui::Tone::warning);
         if (node.directory && cyui::beginProperties("counts",90)) {
             cyui::property(translated("Files")); ImGui::TextUnformatted(number(node.files).c_str());
@@ -556,7 +633,7 @@ void Application::largest(const ScanResult& r) {
             cyui::ScopedID unique(static_cast<int>(id));
             ImGui::TableNextRow(0,ImGui::GetFrameHeight()); ImGui::TableNextColumn();
             if (ImGui::Selectable(node.name.c_str(),selected_nodes_.count(id)!=0,ImGuiSelectableFlags_SpanAllColumns|ImGuiSelectableFlags_AllowDoubleClick)) {
-                select_node(id); if (ImGui::IsMouseDoubleClicked(0)) { scope_=node.parent;page_=0; }
+                select_node(id); if (ImGui::IsMouseDoubleClicked(0)) { pending_folder_=node.parent;page_=0; }
             }
             if (ImGui::BeginPopupContextItem()) {
                 select_node(id,true);item_actions(r,id);ImGui::EndPopup();
@@ -568,20 +645,38 @@ void Application::largest(const ScanResult& r) {
     }
 }
 void Application::extensions(const ScanResult& r) {
-    cyui::heading(translated("File types")); cyui::textDim("%s",translated("Space by file extension"));
-    std::vector<std::pair<std::string,Extension>> rows(r.extensions.begin(),r.extensions.end());
-    std::sort(rows.begin(),rows.end(),[](const auto&a,const auto&b){return a.second.bytes>b.second.bytes;});
-    if(rows.empty()){cyui::emptyState(translated("No files yet"),translated("Start a scan to see the distribution by file type."));return;}
-    if(ImGui::BeginTable("extensions",4,ImGuiTableFlags_RowBg|ImGuiTableFlags_ScrollY|ImGuiTableFlags_BordersInnerH,{0,0})){
+    cyui::heading(translated("File types"));
+    const float controls=cyui::buttonWidth(translated("Reset filters"))+cyui::buttonWidth(translated("Show files"))+cyui::dp(24);
+    cyui::searchField("##type-search",type_search_.data(),static_cast<int>(type_search_.size()),translated("Search file types..."),std::max(cyui::dp(100),ImGui::GetContentRegionAvail().x-controls));
+    ImGui::SameLine();if(cyui::button(trLabel("Reset filters").c_str()))reset_filters();
+    ImGui::SameLine();if(cyui::button(trLabel("Show files").c_str())){pending_folder_=0;page_=0;show_only_folders_=false;search_[0]=0;}
+    cyui::textFaint("%s",translated("Double-click a type to show its files. Check several types to combine them."));
+    if(!type_filters_.empty())cyui::textDim("%s: %zu",translated("Selected file types"),type_filters_.size());
+    std::vector<std::pair<std::string,Extension>> rows;
+    const auto needle=lowercase(type_search_.data());
+    for(const auto& row:r.extensions)if(needle.empty()||lowercase(row.first=="(none)"?tr("No extension"):row.first).find(needle)!=std::string::npos)rows.push_back(row);
+    std::sort(rows.begin(),rows.end(),[](const auto&a,const auto&b){return a.second.bytes!=b.second.bytes?a.second.bytes>b.second.bytes:a.first<b.first;});
+    if(rows.empty()){cyui::textDim("%s",translated("No matching items"));return;}
+    if(ImGui::BeginTable("extensions",5,ImGuiTableFlags_RowBg|ImGuiTableFlags_ScrollY|ImGuiTableFlags_BordersInnerH|ImGuiTableFlags_Resizable,{0,0})){
+        ImGui::TableSetupColumn("##select",ImGuiTableColumnFlags_WidthFixed,ImGui::GetFrameHeight());
         ImGui::TableSetupColumn(translated("Extension"));ImGui::TableSetupColumn(translated("Logical size"));ImGui::TableSetupColumn(translated("Files"));ImGui::TableSetupColumn(translated("Share"));
         ImGui::TableSetupScrollFreeze(0,1);ImGui::TableHeadersRow();
         ImGuiListClipper clip;clip.Begin(static_cast<int>(rows.size()));
         while(clip.Step())for(int i=clip.DisplayStart;i<clip.DisplayEnd;++i){
-            cyui::ScopedID row_id(i);
-            const auto& row=rows[static_cast<std::size_t>(i)];ImGui::TableNextRow(0,ImGui::GetFrameHeight());ImGui::TableNextColumn();
-            cyui::colourChip("##type",cyui::categorical(i),cyui::dp(8,8));ImGui::SameLine();ImGui::TextUnformatted(row.first=="(none)"?translated("No extension"):row.first.c_str());
+            const auto& row=rows[static_cast<std::size_t>(i)];cyui::ScopedID row_id(row.first.c_str());
+            ImGui::TableNextRow(0,ImGui::GetFrameHeight());ImGui::TableNextColumn();
+            bool checked=type_filters_.count(row.first)!=0;
+            if(ImGui::Checkbox("##selected",&checked)){if(checked)type_filters_.insert(row.first);else type_filters_.erase(row.first);}
+            ImGui::TableNextColumn();
+            cyui::colourChip("##type",cyui::categorical(i),cyui::dp(8,8));ImGui::SameLine();
+            const auto label=row.first=="(none)"?tr("No extension"):row.first;
+            if(ImGui::Selectable(label.c_str(),checked,ImGuiSelectableFlags_AllowDoubleClick)){
+                if(ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)){
+                    type_filters_.insert(row.first);show_only_folders_=false;search_[0]=0;pending_folder_=0;page_=0;
+                }else{if(checked)type_filters_.erase(row.first);else type_filters_.insert(row.first);}
+            }
             ImGui::TableNextColumn();ImGui::TextUnformatted(format_bytes(row.second.bytes).c_str());ImGui::TableNextColumn();cyui::textDim("%s",number(row.second.files).c_str());
-            ImGui::TableNextColumn();const float fraction=r.nodes[0].bytes?float(double(row.second.bytes)/r.nodes[0].bytes):0;
+            ImGui::TableNextColumn();const float fraction=r.nodes[0].bytes?static_cast<float>(double(row.second.bytes)/r.nodes[0].bytes):0;
             char overlay[24];snprintf(overlay,sizeof(overlay),"%.1f%%",fraction*100);cyui::progressBar(fraction,{-1,ImGui::GetTextLineHeight()},overlay,cyui::Tone::info);
         }ImGui::EndTable();
     }
@@ -623,7 +718,20 @@ void Application::options() {
         if(cyui::button(trLabel("Load configuration").c_str()))load_configuration();
         cyui::textFaint("%s",translated("Loading a configuration does not start a scan."));cyui::endSection();
     }
+    if(cyui::beginSection(translated("Windows Explorer"))){
+        const bool installed=platform::explorer_menu_installed();
+        {cyui::ScopedDisabled disabled(capture_);
+        if(cyui::button(trLabel(installed?"Remove Explorer context menu":"Add Explorer context menu").c_str())){
+            try{platform::set_explorer_menu(!installed);cyui::notify(translated(installed?"Explorer context menu removed":"Explorer context menu added"),cyui::Tone::success);}
+            catch(const std::exception& error){cyui::notify(translated(error.what()),cyui::Tone::error);}
+        }}
+        ImGui::PushTextWrapPos(0);cyui::textFaint("%s",translated("CyDSize get starts a scan from a folder, drive or folder background. On Windows 11, use Show more options."));ImGui::PopTextWrapPos();cyui::endSection();
+    }
     if(cyui::beginSection(translated("Licenses"))){
+        ImGui::TextUnformatted("CyDSize 0.2.5 - GPL-3.0-only\nCopyright (C) 2026 CyDSize contributors");
+        ImGui::PushTextWrapPos(0);cyui::textDim("%s",translated("You may redistribute and modify CyDSize under GPLv3. This software comes with no warranty."));ImGui::PopTextWrapPos();
+        if(cyui::button(trLabel("Open application license").c_str()))ShellExecuteW(window_,L"open",(platform::executable_directory()/L"licenses"/L"CyDSize-GPL-3.0.txt").c_str(),nullptr,nullptr,SW_SHOWNORMAL);
+        cyui::space(8);
         ImGui::TextUnformatted("CyUI 1.2.0 / Dear ImGui - MIT\nCyDoc 0.1.0 - MIT\nCyToolsCore 0.10.1 - MIT\nnlohmann/json 3.11.3 - MIT\nJetBrains Mono - SIL OFL 1.1");
         if(cyui::button(trLabel("Open license folder").c_str()))platform::reveal(platform::executable_directory()/L"licenses");
         cyui::endSection();
@@ -660,7 +768,7 @@ void Application::export_report(bool json) {
 std::filesystem::path Application::preferences_path() const{return platform::executable_directory()/L"data"/L"preferences.json";}
 void Application::save_preferences() {
     try{const auto file=preferences_path();std::filesystem::create_directories(file.parent_path());
-        nlohmann::json value={{"schemaVersion",1},{"language",language_},{"theme",theme_},{"textScale",text_scale_},{"path",path_.data()},{"threads",scan_options_.threads},{"maxNodes",scan_options_.max_nodes},{"defaultMaxNodes",default_max_nodes},{"showMap",show_map_},{"showDetails",show_details_}};
+        nlohmann::json value={{"schemaVersion",1},{"language",language_},{"theme",theme_},{"textScale",text_scale_},{"path",path_.data()},{"threads",scan_options_.threads},{"maxNodes",scan_options_.max_nodes},{"defaultMaxNodes",default_max_nodes},{"showMap",show_map_},{"showDetails",show_details_},{"viewMode",folder_view_?"folder":"tree"}};
         auto temporary=file;temporary+=L".tmp";std::ofstream stream(temporary);stream<<value.dump(2);stream.close();
         if(!stream)throw std::runtime_error("Cannot save preferences");
         if(!MoveFileExW(temporary.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))throw std::runtime_error("Cannot replace preferences");
@@ -673,6 +781,7 @@ void Application::load_preferences() {
         if(themes.find("|"+theme_+"|")==std::string::npos)theme_="navy";
         text_scale_=std::clamp(value.value("textScale",1.0f),.8f,1.4f);
         show_map_=value.value("showMap",false);show_details_=value.value("showDetails",false);
+        folder_view_=value.value("viewMode",std::string("tree"))=="folder";
         scan_options_.threads=std::clamp(value.value("threads",2u),1u,8u);
         auto limit=value.value("maxNodes",default_max_nodes);
         const auto previous_default=value.value("defaultMaxNodes",8'000'000u);

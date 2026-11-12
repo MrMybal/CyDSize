@@ -5,7 +5,7 @@ import zipfile
 
 root = Path(__file__).resolve().parents[1]
 package = root / 'dist/CyDSize'
-archive_path = root / 'dist/CyDSize-0.2.4-windows-x64.zip'
+archive_path = root / 'dist/CyDSize-0.2.5-windows-x64.zip'
 with zipfile.ZipFile(archive_path, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
     for path in sorted(package.rglob('*')):
         relative = path.relative_to(package)

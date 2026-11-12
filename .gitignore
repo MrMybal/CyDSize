@@ -21,3 +21,5 @@ node_modules/
 *.p12
 *.pem
 *.key
+# Local design variants; the approved application logo is assets/branding/cydsize.png.
+/assets/branding/*-logo-v*.png
