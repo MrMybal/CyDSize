@@ -3,7 +3,7 @@
   "protocolVersion": "1.0",
   "id": "cy.disk.size",
   "name": "CyDSize",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "Inspect Windows disk usage using the native CyDSize scanner. Logical sizes, bounded memory, explicit partial results, no file-content reads.",
   "vendor": "Cyberalien",
   "author": "Cyberalien",

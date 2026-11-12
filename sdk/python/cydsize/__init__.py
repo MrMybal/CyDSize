@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 from typing import Callable
 
-__version__ = '0.2.7'
+__version__ = '0.2.8'
 
 
 class ScanError(RuntimeError):

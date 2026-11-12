@@ -1,4 +1,4 @@
-# CyDSize 0.2.7
+# CyDSize 0.2.8
 
 [Français](VERSION.fr.md) · **IN DEVELOPMENT**
 
@@ -9,6 +9,7 @@ No packaged release is published on GitHub yet; the repository contains the sour
 
 ## Changes
 
+- Fixed the MCP/SDK page closing after provider detection: capability flags retain their boolean types, and malformed provider data is isolated from the scan UI.
 - Distinct folder/file icons, contrasting bar/map labels and share colors for every selected item.
 - Remembered percentage basis: filtered contents (default), whole folder or entire scan, with an explicit denominator.
 - Windows Properties in item context menus and on Alt+Enter.

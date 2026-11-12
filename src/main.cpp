@@ -111,6 +111,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     std::string preview_selection;
     std::filesystem::path preview_providers;
     std::string preview_question;
+    bool preview_detect=false;
 #endif
     bool show_map=false,show_details=false,panels_requested=false;
     int capture_width=1440,capture_height=940;
@@ -121,6 +122,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
         else if(i+1<count&&option==L"--capture-select")preview_selection=cydsize::utf8(args[++i]);
         else if(i+1<count&&option==L"--capture-providers")preview_providers=args[++i];
         else if(i+1<count&&option==L"--capture-ask")preview_question=cydsize::utf8(args[++i]);
+        else if(option==L"--capture-detect")preview_detect=true;
 #endif
         else if(i+1<count&&option==L"--assistant-context")assistant_context=args[++i];
         else if(i+1<count&&option==L"--percentage-base")percentage_base=cydsize::utf8(args[++i]);
@@ -181,7 +183,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
 #ifdef CYDSIZE_UI_PREVIEW
         app.preview_select(preview_selection);
         if(!preview_providers.empty()){std::ifstream stream(preview_providers);app.preview_providers(nlohmann::json::parse(stream));}
-        if(!preview_question.empty())app.preview_run_assistant(preview_question);
+        if(preview_detect||!preview_question.empty())app.preview_run_assistant(preview_question);
 #endif
         bool done=false;int stable_frames=0;const auto began=std::chrono::steady_clock::now();
         while(!done){

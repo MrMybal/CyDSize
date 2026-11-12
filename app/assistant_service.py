@@ -12,6 +12,16 @@ from assistant_vendor.aichat.vendor.cyai_connectors.core import Redactor
 from assistant_vendor.aichat import credentials
 
 
+class AssistantRedactor(Redactor):
+    """Keep the typed capability flag; actual credentials still use upstream masking."""
+    def clean(self, value):
+        if isinstance(value, dict):
+            return {key: item if key == 'requiresApiKey' and type(item) is bool else
+                    '[REDACTED]' if self.sensitive.search(key) else self.clean(item)
+                    for key, item in value.items()}
+        return super().clean(value)
+
+
 class ProbedAgent(AgentCliProvider):
     probe_token = None
     def _instance(self, transport, request=None, sink=None):
@@ -39,7 +49,7 @@ class Registry:
                     return httpx.Client(timeout=httpx.Timeout(8, connect=3), follow_redirects=False)
             instance = Bounded()
             self.providers[instance.id] = instance
-        self.redactor = Redactor()
+        self.redactor = AssistantRedactor()
         self.redactor.values.extend(value for key in credentials.ENVIRONMENT if (value:=credentials.resolve(key)))
 
     def get(self, provider_id):
@@ -50,7 +60,8 @@ class Registry:
     def inspect(self, provider_id):
         provider = self.get(provider_id)
         report = {'id': provider.id, 'name': provider.name, 'kind': provider.kind,
-                  'requiresApiKey': provider.requires_api_key, 'models': [],
+                  'requiresApiKey': provider.requires_api_key,
+                  'requiresModel': provider.requires_api_key or provider.id in ('ollama', 'openai-compatible'), 'models': [],
                   'documentation': provider.descriptor().get('documentation', '')}
         if isinstance(provider,AgentCliProvider):
             report['documentation']=provider.descriptor_data.get('documentation',report['documentation'])
@@ -73,7 +84,6 @@ class Registry:
                 except CyToolError as error:
                     if error.code != 'Unsupported':
                         report['modelError'] = 'Model list unavailable'
-            report['requiresModel'] = provider.requires_api_key or provider.id in ('ollama', 'openai-compatible')
             if report['requiresModel'] and report['available'] and not report['models']:
                 report.update(available=False, status='No models available')
             if report['models'] and (provider.id=='codex' or report['requiresModel']):

@@ -5,16 +5,52 @@
 #include <objbase.h>
 #include <fstream>
 #include <stdexcept>
+#include <set>
 
 namespace {
 template<std::size_t N> void copy(std::array<char,N>& target,const std::string& value){strncpy_s(target.data(),N,value.c_str(),_TRUNCATE);}
 std::filesystem::path find_root(){auto base=platform::executable_directory();for(auto at=base;!at.empty();at=at.parent_path()){if(std::filesystem::exists(at/L"app"/L"assistant_bridge.py"))return at;if(at==at.parent_path())break;}return base;}
 std::wstring quoted(const std::filesystem::path& path){return L"\""+path.wstring()+L"\"";}
+std::string text_field(const nlohmann::json& value,const char* key,const std::string& fallback={},std::size_t limit=4096){
+    const auto at=value.find(key);return at!=value.end()&&at->is_string()&&at->get_ref<const std::string&>().size()<=limit?at->get<std::string>():fallback;
+}
+// Provider responses cross a process boundary. Publish only a complete, typed UI inventory.
+nlohmann::json inventory(const nlohmann::json& values,bool& invalid){
+    if(!values.is_array()||values.size()>64)throw std::runtime_error("Invalid assistant provider data");
+    auto result=nlohmann::json::array();std::set<std::string> ids;
+    for(const auto& raw:values){
+        if(!raw.is_object()){invalid=true;continue;}
+        const auto id=text_field(raw,"id",{},128);
+        if(id.empty()||!ids.insert(id).second){invalid=true;continue;}
+        bool valid=true;
+        nlohmann::json item={{"id",id},{"name",text_field(raw,"name",id,256)},
+            {"kind",text_field(raw,"kind")},{"status",text_field(raw,"status","Unavailable",256)},
+            {"version",text_field(raw,"version",{},256)},{"documentation",text_field(raw,"documentation")},
+            {"preferredModel",text_field(raw,"preferredModel",{},255)},{"models",nlohmann::json::array()}};
+        for(auto key:{"available","requiresApiKey","requiresModel"}){
+            const auto at=raw.find(key);const bool typed=at!=raw.end()&&at->is_boolean();
+            item[key]=typed?at->get<bool>():false;if(!typed)valid=false;
+        }
+        const auto models=raw.find("models");
+        if(models!=raw.end()&&models->is_array()&&models->size()<=256){
+            for(const auto& model:*models){
+                const auto model_id=model.is_object()?text_field(model,"id",{},255):std::string();
+                if(model_id.empty()){valid=false;continue;}
+                item["models"].push_back({{"id",model_id},{"name",text_field(model,"name",model_id)}});
+            }
+        }else valid=false;
+        if(!valid){invalid=true;item["available"]=false;item["status"]="Invalid provider data";item["preferredModel"]="";}
+        result.push_back(std::move(item));
+    }
+    return result;
+}
 }
 AssistantCore::AssistantCore(bool transient):transient_(transient){
     config_path_=platform::executable_directory()/L"data"/L"assistant-providers.json";
     if(transient_)return;
-    try{std::ifstream stream(config_path_);if(stream){auto value=nlohmann::json::parse(stream);provider=value.value("provider",std::string());models_=value.value("models",nlohmann::json::object());copy(model,models_.value(provider,std::string()));}}
+    try{std::ifstream stream(config_path_);if(stream){auto value=nlohmann::json::parse(stream);provider=text_field(value,"provider",{},128);
+        const auto models=value.find("models");if(models!=value.end()&&models->is_object())for(auto at=models->begin();at!=models->end();++at)if(at.value().is_string())models_[at.key()]=at.value();
+        copy(model,text_field(models_,provider.c_str(),{},255));}}
     catch(...){error="Cannot load assistant preferences";}
 }
 AssistantCore::~AssistantCore(){
@@ -59,12 +95,14 @@ void AssistantCore::save_key(){
     if(!saved)throw std::runtime_error("Cannot save provider API key");
 }
 void AssistantCore::adopt_inventory(const nlohmann::json& values){
-    providers=values;detected=true;inventory_loaded_=true;
+    bool invalid=false;auto checked=inventory(values,invalid);
+    providers=std::move(checked);detected=true;inventory_loaded_=true;
     if(!selected_provider()){
         provider.clear();for(const auto& item:providers)if(item.value("available",false)){provider=item.value("id",std::string());break;}
         if(provider.empty()&&!providers.empty())provider=providers[0].value("id",std::string());
     }
-    select_provider(provider);
+    try{select_provider(provider);}catch(const std::exception& failure){error=failure.what();}
+    if(invalid)error="Some assistant providers returned invalid data";
 }
 #ifdef CYDSIZE_UI_PREVIEW
 void AssistantCore::preview_providers(const nlohmann::json& values){detection_started=true;adopt_inventory(values);}
@@ -93,9 +131,14 @@ void AssistantCore::start(const std::string& prompt,const nlohmann::json& contex
 void AssistantCore::cancel(){if(process_&&!cancelling_){std::ofstream signal(work_/L"cancel");cancelling_=true;state="Cancelling";}}
 void AssistantCore::read_status(){
     try{const auto path=work_/L"status.json";std::error_code ignored;
-        if(std::filesystem::file_size(path,ignored)<=4*1024*1024){std::ifstream stream(path);if(stream){auto result=nlohmann::json::parse(stream);state=result.value("state",state);answer=result.value("answer",std::string());error=result.value("error",std::string());
+        if(std::filesystem::file_size(path,ignored)<=4*1024*1024){std::ifstream stream(path);if(stream){auto result=nlohmann::json::parse(stream);
+            if(!result.is_object())throw std::runtime_error("Invalid assistant provider data");
+            state=text_field(result,"state",state,256);answer=text_field(result,"answer",{},2*1024*1024);
+            // Keep inventory diagnostics on subsequent polls of the same final status.
+            if(!inventory_loaded_)error=text_field(result,"error");
             if(result.contains("providers")&&!inventory_loaded_)adopt_inventory(result["providers"]);}}
-    }catch(...){/* Keep the last complete response if an atomic replace races a read. */}
+    }catch(const nlohmann::json::parse_error&){/* Keep the last complete response if a read races a replacement. */}
+    catch(const std::exception& failure){error=failure.what();}
 }
 void AssistantCore::poll(){
     if(!process_||GetTickCount64()-polled_<100)return;polled_=GetTickCount64();read_status();

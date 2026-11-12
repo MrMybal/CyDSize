@@ -13,9 +13,8 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'app'))
 from cytools_core import CyToolError
 from assistant_bridge import run
-from assistant_service import Registry, ProbedAgent
+from assistant_service import Registry, ProbedAgent, AssistantRedactor
 from assistant_vendor.aichat.providers.base import Provider, ChatResult, Delta
-from assistant_vendor.aichat.vendor.cyai_connectors.core import Redactor
 
 
 class FixtureProvider(Provider):
@@ -42,7 +41,7 @@ class AssistantBridgeTests(unittest.TestCase):
         self.provider=FixtureProvider()
         self.registry=Registry.__new__(Registry)
         self.registry.providers={'fixture':self.provider}
-        self.registry.redactor=Redactor()
+        self.registry.redactor=AssistantRedactor()
         self.request={'action':'send','provider':'fixture','model':'','prompt':'Explain this item',
                       'context':{'metadataOnly':True,'item':{'path':'R:\\SampleDrive\\été 日本語\\item.bin','logicalBytes':123}},'parentPid':os.getpid()}
     def tearDown(self):self.temp.cleanup()
@@ -64,6 +63,29 @@ class AssistantBridgeTests(unittest.TestCase):
         self.request['action']='detect'
         code,status=self.run_bridge()
         self.assertEqual(code,0);self.assertTrue(status['providers'][0]['available']);self.assertFalse(self.provider.requests)
+    def test_serialized_inventory_preserves_capability_booleans_and_masks_secrets(self):
+        self.request['action']='detect'
+        secret='fixture-inventory-secret'
+        self.provider.requires_api_key=True
+        self.registry.redactor.values.append(secret)
+        with patch.object(self.provider,'detect',return_value={'available':True,'status':'Connected '+secret,
+                 'credential':{'configured':True,'apiKey':secret}}),patch.object(self.provider,'list_models',return_value=[{'id':'sample-model','default':True}]):
+            code,status=self.run_bridge()
+        self.assertEqual(code,0,status)
+        report=status['providers'][0]
+        for field in ('available','requiresApiKey','requiresModel'):
+            self.assertIs(type(report[field]),bool,(field,report))
+            self.assertTrue(report[field])
+        self.assertNotIn(secret,json.dumps(status))
+        self.assertEqual(report['credential']['apiKey'],'[REDACTED]')
+        self.assertIn('[REDACTED]',report['status'])
+    def test_capability_exception_never_preserves_credential_values(self):
+        redactor=AssistantRedactor()
+        for value in (False,True):
+            self.assertIs(redactor.clean({'requiresApiKey':value})['requiresApiKey'],value)
+        for value in ('fixture-private-value',{'value':'fixture-private-value'},123,None):
+            self.assertEqual(redactor.clean({'requiresApiKey':value})['requiresApiKey'],'[REDACTED]')
+        self.assertEqual(redactor.clean({'apiKey':False,'accessToken':True}),{'apiKey':'[REDACTED]','accessToken':'[REDACTED]'})
     def test_cancellation_stops_core_job_and_cleans_workspace(self):
         self.request['prompt']='wait'
         def cancel():

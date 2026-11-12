@@ -16,9 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from cytools_core import Runtime
 from cytools_core.transports.api import LocalClient
-from assistant_service import Registry, manifest
+from assistant_service import Registry, manifest, AssistantRedactor
 from assistant_vendor.aichat.providers.base import Delta
-from assistant_vendor.aichat.vendor.cyai_connectors.core import Redactor
 
 
 def run(request_file, registry_factory=Registry):
@@ -33,7 +32,7 @@ def run(request_file, registry_factory=Registry):
     parent = kernel.OpenProcess(0x100000, False, request['parentPid'])
     lock = threading.Lock()
     state = {'state': 'Connecting', 'answer': '', 'error': ''}
-    redactor = Redactor()
+    redactor = AssistantRedactor()
 
     def cancelled():
         return (folder / 'cancel').exists() or not parent or kernel.WaitForSingleObject(parent, 0) == 0

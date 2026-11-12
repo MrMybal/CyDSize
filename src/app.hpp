@@ -17,7 +17,7 @@ public:
     ~Application();
     void draw();
     void scan(const std::filesystem::path& path);
-    bool scanning() const { return scanner_.running() || filter_build_.has_value() || !initial_folder_.empty() || (assistant_window_&&assistant_&&assistant_->busy()); }
+    bool scanning() const { return scanner_.running() || filter_build_.has_value() || !initial_folder_.empty() || (assistant_&&assistant_->busy()); }
     void set_theme(const std::string& theme);
     void set_language(const std::string& locale);
     void set_logo(ImTextureID texture) { logo_ = texture; }
@@ -86,6 +86,7 @@ private:
 #ifdef CYDSIZE_UI_PREVIEW
     std::string preview_selection_;
     std::string preview_question_;
+    unsigned preview_detection_frames_=0,preview_concurrent_frames_=0;
 #endif
     bool capture_ = false;
     cydsize::Scanner scanner_;
