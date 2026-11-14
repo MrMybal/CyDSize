@@ -17,7 +17,13 @@ public:
     ~Application();
     void draw();
     void scan(const std::filesystem::path& path);
-    bool scanning() const { return scanner_.running() || filter_build_.has_value() || !initial_folder_.empty() || (assistant_&&assistant_->busy()); }
+    bool scanning() const {
+#ifdef CYDSIZE_UI_PREVIEW
+        if(preview_step_<preview_steps_.size())return true;
+        if(page_==6&&(!trash_view_.ready||(!trash_view_.paused&&std::any_of(trash_view_.entries.begin(),trash_view_.entries.end(),cydsize::trash_pending))))return true;
+#endif
+        return scanner_.running() || filter_build_.has_value() || !initial_folder_.empty() || (assistant_&&assistant_->busy());
+    }
     void set_theme(const std::string& theme);
     void set_language(const std::string& locale);
     void set_logo(ImTextureID texture) { logo_ = texture; }
@@ -30,6 +36,9 @@ public:
     void preview_providers(const nlohmann::json& values) { assistant_->preview_providers(values); }
     void preview_run_assistant(const std::string& prompt) { preview_question_=prompt;assistant_->start("",nlohmann::json::object(),true); }
     nlohmann::json preview_diagnostics();
+    void preview_script(const nlohmann::json& values){preview_steps_=values;}
+    void preview_input();
+    void preview_target(const char* key);
 #endif
     void set_initial_folder(const std::filesystem::path& path) { initial_folder_ = path; }
     void set_panels(bool map, bool details) { show_map_ = map; show_details_ = details; }
@@ -56,6 +65,10 @@ private:
     void item_actions(const cydsize::ScanResult& result, cydsize::NodeId id);
     const cydsize::TrashEntry* task_for_node(const cydsize::ScanResult& result, cydsize::NodeId id);
     void task_badge(const cydsize::TrashEntry* task);
+    void restore_tasks(const std::vector<std::string>& ids);
+    void cancel_tasks(const std::vector<std::string>& ids);
+    void retry_recycling(const cydsize::TrashEntry& entry);
+    void task_feedback(const char* message,std::size_t count=0);
     void export_report(bool json);
     void browse();
     void help(const char* page = "overview");
@@ -87,6 +100,10 @@ private:
     std::string preview_selection_;
     std::string preview_question_;
     unsigned preview_detection_frames_=0,preview_concurrent_frames_=0;
+    nlohmann::json preview_steps_=nlohmann::json::array();
+    std::unordered_map<std::string,ImVec2> preview_targets_;
+    std::size_t preview_step_=0;
+    unsigned preview_phase_=0;
 #endif
     bool capture_ = false;
     cydsize::Scanner scanner_;
@@ -139,4 +156,6 @@ private:
     std::string scan_root_key_;
     bool scan_dirty_ = false;
     bool tasks_opened_ = false;
+    std::string task_message_;
+    std::size_t task_message_count_=0;
 };

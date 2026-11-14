@@ -4,7 +4,7 @@ title: Recycle files and restore them
 description: Multiple selection, background tasks, cancellation and persistent recovery history.
 section: Guides
 order: 3
-revision: 2
+revision: 3
 ---
 
 ## Select several items {#selection}
@@ -32,6 +32,10 @@ Open **Tasks & Recycle Bin → Recycle Bin history**. Each item retains its orig
 Restoration runs in the same background queue. Missing original parent folders are recreated. If the original destination already exists, restoration fails with a conflict and keeps the recycled item available; move or rename the conflicting item before retrying. A last-moment collision is handled with a separate name rather than overwriting data; the actual restored path is recorded.
 
 The history remains after restoration and after application restarts. It records items handled by this CyDSize installation, rather than every item in the Windows Recycle Bin. Windows can remove recycled data when its bin is emptied or managed by another application. Such an item cannot be restored by CyDSize; the failed attempt marks it unavailable when its stored identity can no longer be found.
+
+The task page shows only applicable context actions, confirms accepted requests and explains paused restoration. Select a row for a readable result and expandable technical details. Changes to a folder timestamp do not block recycling; the queued folder identity is still checked. Changed files and replaced items remain protected.
+
+Failed recycling attempts offer **Retry recycling**, which queues a new attempt for the item currently at the recorded path. The previous failed attempt remains in history.
 
 ## Recovery and supported targets {#storage}
 

@@ -230,6 +230,7 @@ void Application::help(const char* page) { if (!platform::open_help(language_, p
 void Application::draw() {
     assistant_->poll();
 #ifdef CYDSIZE_UI_PREVIEW
+    preview_targets_.clear();
     if(assistant_->detecting()){++preview_detection_frames_;if(scanner_.running())++preview_concurrent_frames_;}
 #endif
     if(assistant_window_){assistant_window();return;}
@@ -358,7 +359,7 @@ void Application::sidebar() {
     if (cyui::sidebarItem(cyui::icon::settings, trLabel("Options").c_str(), page_ == 4)) page_ = 4;
     if (cyui::sidebarItem(cyui::icon::code, trLabel("MCP / SDK").c_str(), page_ == 5)) page_ = 5;
     if (cyui::sidebarItem(cyui::icon::help, trLabel("Documentation").c_str(), false)) help();
-    cyui::space(8); ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("v0.2.8  /  %s", translated("Portable / local"));
+    cyui::space(8); ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("v0.2.9  /  %s", translated("Portable / local"));
 }
 void Application::toolbar() {
     cyui::ScopedVar padding(ImGuiStyleVar_WindowPadding, cyui::dp(8, 7));
@@ -833,7 +834,7 @@ void Application::options() {
         ImGui::PushTextWrapPos(0);cyui::textFaint("%s",translated("CyDSize get starts a scan from a folder, drive or folder background. On Windows 11, use Show more options."));ImGui::PopTextWrapPos();cyui::endSection();
     }
     if(cyui::beginSection(translated("Licenses"))){
-        ImGui::TextUnformatted("CyDSize 0.2.8 - GPL-3.0-only\nCopyright (C) 2026 CyDSize contributors");
+        ImGui::TextUnformatted("CyDSize 0.2.9 - GPL-3.0-only\nCopyright (C) 2026 CyDSize contributors");
         ImGui::PushTextWrapPos(0);cyui::textDim("%s",translated("You may redistribute and modify CyDSize under GPLv3. This software comes with no warranty."));ImGui::PopTextWrapPos();
         if(cyui::button(trLabel("Open application license").c_str()))ShellExecuteW(window_,L"open",(platform::executable_directory()/L"licenses"/L"CyDSize-GPL-3.0.txt").c_str(),nullptr,nullptr,SW_SHOWNORMAL);
         cyui::space(8);
@@ -917,10 +918,23 @@ void Application::load_configuration() {
 }
 
 #ifdef CYDSIZE_UI_PREVIEW
+void Application::preview_target(const char* key){const auto a=ImGui::GetItemRectMin(),b=ImGui::GetItemRectMax();preview_targets_[key]={(a.x+b.x)*.5f,(a.y+b.y)*.5f};}
+void Application::preview_input(){
+    if(preview_step_>=preview_steps_.size())return;
+    if(preview_phase_>=6){if(++preview_phase_>=18){preview_phase_=0;++preview_step_;}return;}
+    const auto& step=preview_steps_[preview_step_];const auto found=preview_targets_.find(step.at("target").get<std::string>());
+    if(found==preview_targets_.end())return;
+    auto& io=ImGui::GetIO();io.AddMousePosEvent(found->second.x,found->second.y);
+    if(preview_phase_==3)io.AddMouseButtonEvent(step.value("button",0),true);
+    if(preview_phase_==5)io.AddMouseButtonEvent(step.value("button",0),false);
+    if(++preview_phase_>=18){preview_phase_=0;++preview_step_;}
+}
 nlohmann::json Application::preview_diagnostics() {
     nlohmann::json value={{"theme",theme_},{"percentageBase",percentage_base_},{"assistantWindow",assistant_window_},{"assistantConfigured",assistant_->configured()},
         {"assistantProviders",assistant_->providers.size()},{"assistantProvider",assistant_->provider},{"assistantState",assistant_->state},{"assistantError",assistant_->error},{"assistantAnswer",assistant_->answer},
         {"assistantDetectionFrames",preview_detection_frames_},{"assistantConcurrentScanFrames",preview_concurrent_frames_}};
+    value["taskMessage"]=task_message_;value["taskPaused"]=trash_view_.paused;value["inputSteps"]=preview_step_;value["tasks"]=nlohmann::json::array();
+    for(const auto& task:trash_view_.entries)value["tasks"].push_back({{"id",task.id},{"state",cydsize::trash_state_name(task.state)},{"inBin",task.in_bin},{"action",task.action==cydsize::TrashAction::restore?"restore":"recycle"},{"error",task.error}});
     double text_contrast=21,map_contrast=21,semantic_contrast=21;const auto& palette=cyui::palette();
     for(auto text:{palette.text,palette.textDim,palette.textFaint})for(auto bg:{palette.bg0,palette.bg1,palette.bg2,palette.bg3,palette.bg4,palette.bg5})text_contrast=std::min(text_contrast,app_ui::contrast(text,bg));
     for(int id=0;id<128;++id)for(float opacity:{.58f,.8f}){const auto fill=cyui::mix(palette.bg1,cyui::categorical(id%12),opacity);map_contrast=std::min(map_contrast,app_ui::contrast(app_ui::text_on(fill),fill));}

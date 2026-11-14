@@ -112,6 +112,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     std::filesystem::path preview_providers;
     std::string preview_question;
     bool preview_detect=false;
+    std::filesystem::path preview_input;
 #endif
     bool show_map=false,show_details=false,panels_requested=false;
     int capture_width=1440,capture_height=940;
@@ -123,6 +124,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
         else if(i+1<count&&option==L"--capture-providers")preview_providers=args[++i];
         else if(i+1<count&&option==L"--capture-ask")preview_question=cydsize::utf8(args[++i]);
         else if(option==L"--capture-detect")preview_detect=true;
+        else if(i+1<count&&option==L"--capture-input")preview_input=args[++i];
 #endif
         else if(i+1<count&&option==L"--assistant-context")assistant_context=args[++i];
         else if(i+1<count&&option==L"--percentage-base")percentage_base=cydsize::utf8(args[++i]);
@@ -184,13 +186,18 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
         app.preview_select(preview_selection);
         if(!preview_providers.empty()){std::ifstream stream(preview_providers);app.preview_providers(nlohmann::json::parse(stream));}
         if(preview_detect||!preview_question.empty())app.preview_run_assistant(preview_question);
+        if(!preview_input.empty()){std::ifstream stream(preview_input);app.preview_script(nlohmann::json::parse(stream));}
 #endif
         bool done=false;int stable_frames=0;const auto began=std::chrono::steady_clock::now();
         while(!done){
             MSG message;while(PeekMessageW(&message,nullptr,0,0,PM_REMOVE)){TranslateMessage(&message);DispatchMessageW(&message);if(message.message==WM_QUIT)done=true;}if(done)break;
             if(resize_width&&resize_height){render_target_view.Reset();if(FAILED(swap_chain->ResizeBuffers(0,resize_width,resize_height,DXGI_FORMAT_UNKNOWN,0))||!create_target())throw std::runtime_error("Cannot resize Direct3D surface");resize_width=resize_height=0;}
             if(!capture_mode&&IsIconic(window)){Sleep(30);continue;}
-            ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();app.draw();ImGui::Render();
+            ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();
+#ifdef CYDSIZE_UI_PREVIEW
+            app.preview_input();
+#endif
+            ImGui::NewFrame();app.draw();ImGui::Render();
             auto* render_target=render_target_view.Get();device_context->OMSetRenderTargets(1,&render_target,nullptr);
             const auto clear=cyui::vec(cyui::palette().bg0);const float color[]={clear.x,clear.y,clear.z,clear.w};device_context->ClearRenderTargetView(render_target_view.Get(),color);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());

@@ -11,7 +11,7 @@ int wmain(int argc, wchar_t** argv) {
     try {
         SetConsoleCtrlHandler(control, TRUE);
         if (argc < 2 || std::wstring(argv[1]) == L"--help") {
-            std::cout << "CyDSize 0.2.8\n  cydsize-cli drives\n  cydsize-cli scan PATH [--json FILE] [--csv FILE] [--threads 1..8] [--limit 100] [--max-nodes 80000000] [--progress]\n";
+            std::cout << "CyDSize 0.2.9\n  cydsize-cli drives\n  cydsize-cli scan PATH [--json FILE] [--csv FILE] [--threads 1..8] [--limit 100] [--max-nodes 80000000] [--progress]\n";
             return 0;
         }
         if (std::wstring(argv[1]) == L"drives") {

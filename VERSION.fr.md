@@ -1,4 +1,4 @@
-# CyDSize 0.2.8
+# CyDSize 0.2.9
 
 [English](VERSION.md) · **EN DÉVELOPPEMENT**
 
@@ -9,6 +9,7 @@ Aucune version précompilée n’est encore publiée sur GitHub ; le dépôt con
 
 ## Changements
 
+- Les actions de corbeille confirment les demandes, expliquent la file suspendue et affichent des erreurs lisibles par élément. Les changements de date des dossiers ne bloquent plus leur traitement ; les contrôles d’identité et des fichiers restent actifs.
 - Correction de la fermeture de la page MCP/SDK après détection : les capacités conservent leur type booléen et les données de fournisseur invalides sont isolées de l’interface d’analyse.
 - Icônes distinctes pour les dossiers/fichiers, texte contrasté dans les barres/cartes et couleurs de part pour tous les éléments sélectionnés.
 - Base des pourcentages mémorisée : contenu filtré (par défaut), dossier complet ou analyse complète, avec dénominateur visible.

@@ -21,6 +21,8 @@ for name, text in sources.items():
     required.update(json.loads(value).rstrip() for value in re.findall(r'throw std::\w+\(\s*(' + STRING + r')', text))
     if name == 'trash.cpp':
         required.update(json.loads(value) for value in re.findall(r'check\([^;\n]+,\s*(' + STRING + r')\)', text))
+    if name == 'trash_ui.cpp':
+        required.update(json.loads(value) for value in re.findall(r'\breturn\s+(' + STRING + r')',text) if value!='"-"')
 required.update(('Tasks & Recycle Bin', 'Task', 'Ready', 'Scanning', 'Completed', 'Cancelled', 'Failed', 'Limit reached',
                  'Pending recycling', 'Restore queued', 'Cancelling', 'Recycling / restoring', 'In Recycle Bin', 'Restored',
                  'Unavailable', 'Interrupted', 'Recycle Bin worker failed', 'Navy', 'Mid grey', 'Light grey', 'Amber night', 'Violet'))

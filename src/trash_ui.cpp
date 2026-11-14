@@ -6,6 +6,11 @@
 #include <algorithm>
 #include <ctime>
 #include <unordered_set>
+#ifdef CYDSIZE_UI_PREVIEW
+#define TASK_TARGET(key) preview_target(key)
+#else
+#define TASK_TARGET(key) ((void)0)
+#endif
 
 namespace {
 using namespace cydsize;
@@ -26,6 +31,17 @@ cyui::Tone tone(const TrashEntry&e){
     if(e.state==TrashState::failed)return cyui::Tone::error;
     if(e.state==TrashState::restored||e.state==TrashState::trashed)return cyui::Tone::success;
     return cyui::Tone::warning;
+}
+const char* explanation(const TrashEntry& e){
+    if(e.error.find("changed since the scan")!=std::string::npos)return "This attempt was blocked because the item changed after the scan. Retry recycling to process the item currently at this path.";
+    if(e.error.find("Restore conflict:")==0)return "The original location already contains an item. Move or rename it, then retry restoration.";
+    if(e.state==TrashState::unavailable)return "Windows can no longer find this item in the Recycle Bin. It cannot be restored here.";
+    if(!e.error.empty())return e.action==TrashAction::restore?"Restoration failed. The item has not been restored; inspect the technical details below.":"Recycling failed. Inspect the technical details below before retrying.";
+    if(e.state==TrashState::trashed)return "This item is in the Recycle Bin. Choose Restore to return it to its original location.";
+    if(e.state==TrashState::restored)return "Restoration completed. The restored location is shown below.";
+    if(e.state==TrashState::cancelled)return e.in_bin?"Restoration was cancelled. The item remains in the Recycle Bin.":"Recycling was cancelled before completion. Check the original location.";
+    if(e.state==TrashState::queued)return "This task is waiting in the queue. You can cancel it before processing.";
+    return "Windows is processing this item in the background.";
 }
 void translations(){
     cyui::registerTranslations("fr",{
@@ -84,14 +100,42 @@ void translations(){
         {"Cannot queue recycling","Impossible de programmer la mise à la corbeille"},
         {"Cannot find restore destination","Impossible de trouver la destination de restauration"},
         {"Cannot configure restoration","Impossible de configurer la restauration"},
-        {"Cannot queue restoration","Impossible de programmer la restauration"}
+        {"Cannot queue restoration","Impossible de programmer la restauration"},
+        {"This file changed after the scan. Run a new scan, select it again and retry.","Ce fichier a changé depuis l’analyse. Relancez l’analyse, sélectionnez-le à nouveau puis réessayez."},
+        {"This attempt was blocked because the item changed after the scan. Retry recycling to process the item currently at this path.","Cette tentative a été bloquée car l’élément avait changé depuis l’analyse. Réessayez la mise à la corbeille pour traiter l’élément actuellement présent à ce chemin."},
+        {"Retry recycling","Réessayer la mise à la corbeille"},
+        {"The original location already contains an item. Move or rename it, then retry restoration.","Un élément existe déjà à l’emplacement d’origine. Déplacez-le ou renommez-le, puis relancez la restauration."},
+        {"Windows can no longer find this item in the Recycle Bin. It cannot be restored here.","Windows ne retrouve plus cet élément dans la corbeille. Il ne peut plus être restauré ici."},
+        {"Restoration failed. The item has not been restored; inspect the technical details below.","La restauration a échoué. L’élément n’a pas été restauré ; consultez les détails techniques ci-dessous."},
+        {"Recycling failed. Inspect the technical details below before retrying.","La mise à la corbeille a échoué. Consultez les détails techniques ci-dessous avant de réessayer."},
+        {"This item is in the Recycle Bin. Choose Restore to return it to its original location.","Cet élément est dans la corbeille. Choisissez Restaurer pour le remettre à son emplacement d’origine."},
+        {"Restoration completed. The restored location is shown below.","La restauration est terminée. L’emplacement restauré figure ci-dessous."},
+        {"Restoration was cancelled. The item remains in the Recycle Bin.","La restauration a été annulée. L’élément reste dans la corbeille."},
+        {"Recycling was cancelled before completion. Check the original location.","La mise à la corbeille a été annulée avant la fin. Vérifiez l’emplacement d’origine."},
+        {"This task is waiting in the queue. You can cancel it before processing.","Cette tâche attend dans la file. Vous pouvez l’annuler avant son traitement."},
+        {"Windows is processing this item in the background.","Windows traite cet élément en arrière-plan."},
+        {"Restoration queued","Restauration programmée"},
+        {"Restoration queued. The queue is paused; choose Resume queue.","Restauration programmée. La file est suspendue ; cliquez sur Reprendre la file."},
+        {"No selected item can be restored. Select an item that is still in the Recycle Bin.","Aucun élément sélectionné ne peut être restauré. Sélectionnez un élément encore dans la corbeille."},
+        {"Cancellation requested","Annulation demandée"},{"No selected task can be cancelled. Completed recycling requires Restore.","Aucune tâche sélectionnée ne peut être annulée. Pour un élément déjà mis à la corbeille, utilisez Restaurer."},
+        {"Queue resumed","File reprise"},{"Queue paused. Waiting tasks will not start.","File suspendue. Les tâches en attente ne démarreront pas."},
+        {"Cancel all pending tasks","Annuler toutes les tâches en attente"},{"Restorable selection","Éléments sélectionnés restaurables"},
+        {"Technical details","Détails techniques"},{"Task details","Détails de la tâche"},
+        {"Restoration completed","Restauration terminée"},{"Recycling completed","Mise à la corbeille terminée"},{"Task failed. Select its row for details.","Échec de la tâche. Sélectionnez sa ligne pour voir les détails."}
     });
 }
 }
 void Application::refresh_tasks(){
     static const bool registered=[] {translations();return true;}();(void)registered;
     if(!trash_||trash_->revision()==trash_revision_)return;
-    trash_view_=trash_->snapshot();trash_revision_=trash_view_.revision;tasks_by_path_.clear();node_tasks_.clear();
+    auto next=trash_->snapshot();
+    std::unordered_set<std::string> previous_pending;for(const auto& e:trash_view_.entries)if(trash_pending(e))previous_pending.insert(e.id);
+    for(const auto& e:next.entries)if(previous_pending.count(e.id)&&!trash_pending(e)){
+        if(e.state==TrashState::restored)task_feedback("Restoration completed");
+        else if(e.state==TrashState::trashed)task_feedback("Recycling completed");
+        else if(e.state==TrashState::failed||e.state==TrashState::unavailable)task_feedback("Task failed. Select its row for details.");
+    }
+    trash_view_=std::move(next);trash_revision_=trash_view_.revision;tasks_by_path_.clear();node_tasks_.clear();
     for(std::size_t i=0;i<trash_view_.entries.size();++i){const auto&e=trash_view_.entries[i];const auto key=trash_path_key(from_utf8(e.original_path));
         if(trash_pending(e)||(e.in_bin&&e.recycled_at>=scan_started_at_))tasks_by_path_[key]=i;
         if(scan_started_at_&&inside(key,scan_root_key_)&&(e.recycled_at>=scan_started_at_||e.restored_at>=scan_started_at_))scan_dirty_=true;
@@ -176,7 +220,25 @@ void Application::item_actions(const ScanResult&r,NodeId id){
         if(trash_pending(*task))cancellable.insert(task->id);else if(task->in_bin)restorable.insert(task->id);
     }
     if(ImGui::MenuItem(t("Cancel pending tasks"),nullptr,false,!cancellable.empty()))pending_cancels_.insert(pending_cancels_.end(),cancellable.begin(),cancellable.end());
-    if(ImGui::MenuItem(t("Restore selected items"),nullptr,false,!restorable.empty()))trash_->restore_many(std::vector<std::string>(restorable.begin(),restorable.end()));
+    if(!restorable.empty()&&ImGui::MenuItem(t("Restore selected items")))restore_tasks(std::vector<std::string>(restorable.begin(),restorable.end()));
+}
+void Application::task_feedback(const char* message,std::size_t count){
+    task_message_=message;task_message_count_=count;
+    auto rendered=app_locale::message(task_message_);if(count)rendered+=" ("+std::to_string(count)+")";
+    cyui::notify(rendered.c_str(),cyui::Tone::info);
+}
+void Application::restore_tasks(const std::vector<std::string>& ids){
+    const auto count=trash_->restore_many(ids);
+    task_feedback(count?(trash_->snapshot().paused?"Restoration queued. The queue is paused; choose Resume queue.":"Restoration queued"):
+        "No selected item can be restored. Select an item that is still in the Recycle Bin.",count);
+}
+void Application::cancel_tasks(const std::vector<std::string>& ids){
+    std::size_t count=0;for(const auto& id:ids)if(trash_->cancel(id))++count;
+    task_feedback(count?"Cancellation requested":"No selected task can be cancelled. Completed recycling requires Restore.",count);
+}
+void Application::retry_recycling(const TrashEntry& entry){
+    try{const auto ids=trash_->enqueue({{from_utf8(entry.original_path),entry.bytes,0}});task_feedback("Queued for recycling",ids.size());}
+    catch(const std::exception& error){task_feedback(error.what());}
 }
 void Application::tasks(){
     if(!trash_view_.ready){cyui::emptyState(t("Recycle Bin history is loading"),t("Reading your local history in the background."));return;}
@@ -185,17 +247,22 @@ void Application::tasks(){
     const auto in_bin=std::count_if(trash_view_.entries.begin(),trash_view_.entries.end(),[](const auto&e){return e.in_bin;});
     cyui::textDim("%s: %lld    |    %s: %lld    |    %s: %zu",t("Queued / running"),static_cast<long long>(pending),t("In Recycle Bin"),static_cast<long long>(in_bin),t("Available in history"),trash_view_.entries.size());
     {cyui::ScopedDisabled disabled(!trash_view_.storage_error.empty());
-        if(cyui::button(cyui::trLabel(trash_view_.paused?"Resume queue":"Pause queue").c_str()))trash_->pause(!trash_view_.paused);
-        ImGui::SameLine();if(cyui::ghostButton(cyui::trLabel("Cancel pending tasks").c_str()))for(const auto&e:trash_view_.entries)if(e.state==TrashState::queued)trash_->cancel(e.id);
-        ImGui::SameLine();{cyui::ScopedDisabled empty_selection(selected_tasks_.empty());
-            if(cyui::button(cyui::trLabel("Restore selected items").c_str()))trash_->restore_many(std::vector<std::string>(selected_tasks_.begin(),selected_tasks_.end()));}
+        if(cyui::button(cyui::trLabel(trash_view_.paused?"Resume queue":"Pause queue").c_str())){trash_->pause(!trash_view_.paused);task_feedback(trash_view_.paused?"Queue resumed":"Queue paused. Waiting tasks will not start.");}
+        TASK_TARGET("queue-toggle");
+        ImGui::SameLine();if(cyui::ghostButton(cyui::trLabel("Cancel all pending tasks").c_str())){std::vector<std::string> ids;for(const auto&e:trash_view_.entries)if(e.state==TrashState::queued)ids.push_back(e.id);cancel_tasks(ids);}
+        ImGui::SameLine();if(cyui::button(cyui::trLabel("Restore selected items").c_str()))restore_tasks(std::vector<std::string>(selected_tasks_.begin(),selected_tasks_.end()));
+        TASK_TARGET("restore-selection");
     }
+    const auto restorable=std::count_if(trash_view_.entries.begin(),trash_view_.entries.end(),[&](const auto& e){return selected_tasks_.count(e.id)&&e.in_bin&&!trash_pending(e)&&!e.recycled_pidl.empty();});
+    cyui::textDim("%s: %zu   |   %s: %lld",t("selected"),selected_tasks_.size(),t("Restorable selection"),static_cast<long long>(restorable));
+    if(!task_message_.empty()){auto rendered=app_locale::message(task_message_);if(task_message_count_)rendered+=" ("+std::to_string(task_message_count_)+")";cyui::callout(cyui::Tone::info,rendered.c_str());}
     if(trash_view_.paused)app_ui::badge(t("Queue paused"),cyui::Tone::warning);
     ImGui::PushTextWrapPos(0);cyui::textFaint("%s",t("Processing continues in the background. Closing the app preserves pending tasks; they reopen paused."));ImGui::PopTextWrapPos();
     cyui::searchField("##task_search",task_search_.data(),static_cast<int>(task_search_.size()),t("Search tasks..."),-1);
     if(ImGui::BeginTabBar("task_tabs")){
-        for(int tab=0;tab<2;++tab)if(ImGui::BeginTabItem(cyui::trLabel(tab?"Recycle Bin history":"Pending tasks").c_str(),nullptr,
-            !tasks_opened_&&tab==(!pending&&!trash_view_.entries.empty()?1:0)?ImGuiTabItemFlags_SetSelected:ImGuiTabItemFlags_None)){
+        for(int tab=0;tab<2;++tab){const bool active=ImGui::BeginTabItem(cyui::trLabel(tab?"Recycle Bin history":"Pending tasks").c_str(),nullptr,
+            !tasks_opened_&&tab==(!pending&&!trash_view_.entries.empty()?1:0)?ImGuiTabItemFlags_SetSelected:ImGuiTabItemFlags_None);
+            TASK_TARGET(tab?"history-tab":"pending-tab");if(active){
             std::vector<std::size_t> rows;const auto needle=lower(task_search_.data());
             for(std::size_t i=0;i<trash_view_.entries.size();++i){const auto&e=trash_view_.entries[i];
                 if((tab?!trash_pending(e):trash_pending(e))&&(needle.empty()||lower(e.original_path).find(needle)!=std::string::npos))rows.push_back(i);
@@ -203,7 +270,7 @@ void Application::tasks(){
             if(tab)std::reverse(rows.begin(),rows.end());
             else std::sort(rows.begin(),rows.end(),[&](auto a,auto b){return trash_view_.entries[a].queued_order<trash_view_.entries[b].queued_order;});
             if(rows.empty())cyui::emptyState(t(tab?"No history yet":"No pending tasks"),t(tab?"Items recycled by CyDSize remain listed here, including after restoration.":"Recycle selected files from the explorer. You have 10 seconds to cancel before processing."),tab?cyui::icon::trash:cyui::icon::check);
-            else if(ImGui::BeginTable("task_list",5,ImGuiTableFlags_RowBg|ImGuiTableFlags_BordersInnerH|ImGuiTableFlags_Resizable|ImGuiTableFlags_ScrollY,{0,ImGui::GetContentRegionAvail().y})){
+            else if(ImGui::BeginTable("task_list",5,ImGuiTableFlags_RowBg|ImGuiTableFlags_BordersInnerH|ImGuiTableFlags_Resizable|ImGuiTableFlags_ScrollY,{0,std::max(cyui::dp(120),ImGui::GetContentRegionAvail().y-(selected_tasks_.size()==1?cyui::dp(190):0))})){
                 ImGui::TableSetupColumn("##checkbox",ImGuiTableColumnFlags_WidthFixed,cyui::dp(30));
                 ImGui::TableSetupColumn(t("Item / original path"),ImGuiTableColumnFlags_WidthStretch,3);
                 ImGui::TableSetupColumn(t("State"),ImGuiTableColumnFlags_WidthStretch,1.5f);
@@ -215,20 +282,24 @@ void Application::tasks(){
                     const auto&e=trash_view_.entries[rows[static_cast<std::size_t>(i)]];cyui::ScopedID id(e.id.c_str());
                     ImGui::TableNextRow(0,ImGui::GetFrameHeight());ImGui::TableNextColumn();bool selected=selected_tasks_.count(e.id)!=0;
                     if(ImGui::Checkbox("##selected",&selected)){if(selected)selected_tasks_.insert(e.id);else selected_tasks_.erase(e.id);}
+                    TASK_TARGET(("check:"+e.id).c_str());
                     ImGui::TableNextColumn();const auto item_label=utf8(from_utf8(e.original_path).filename())+"  |  "+e.original_path;
                     ImGui::Selectable(item_label.c_str(),selected,ImGuiSelectableFlags_AllowDoubleClick);
                     if(ImGui::IsItemClicked()){if(selected)selected_tasks_.erase(e.id);else selected_tasks_.insert(e.id);}
-                    cyui::tooltip(e.original_path.c_str());
+                    TASK_TARGET(("row:"+e.id).c_str());
                     if(ImGui::BeginPopupContextItem("task_actions")){
+                        if(ImGui::IsWindowAppearing()&&!selected_tasks_.count(e.id))selected_tasks_={e.id};
                         if(ImGui::MenuItem(t("Copy path")))ImGui::SetClipboardText(e.original_path.c_str());
-                        if(ImGui::MenuItem(t("Cancel task"),nullptr,false,trash_pending(e)))trash_->cancel(e.id);
-                        if(ImGui::MenuItem(t("Restore"),nullptr,false,e.in_bin&&!trash_pending(e)))trash_->restore(e.id);
+                        if(trash_pending(e)){if(ImGui::MenuItem(t("Cancel task")))cancel_tasks({e.id});TASK_TARGET("cancel-context");}
+                        if(e.in_bin&&!trash_pending(e)){if(ImGui::MenuItem(t("Restore")))restore_tasks({e.id});TASK_TARGET("restore-context");}
+                        if(!e.in_bin&&e.action==TrashAction::recycle&&e.state==TrashState::failed){if(ImGui::MenuItem(t("Retry recycling")))retry_recycling(e);TASK_TARGET("retry-context");}
                         ImGui::EndPopup();
                     }
+                    else cyui::tooltip(e.original_path.c_str());
                     ImGui::TableNextColumn();task_badge(&e);
                     ImGui::TableNextColumn();cyui::textDim("%s",date(e.restored_at?e.restored_at:e.recycled_at?e.recycled_at:e.created_at).c_str());
                     ImGui::TableNextColumn();
-                    if(!e.error.empty()){cyui::textColoured(cyui::palette().warning,"%s",t(e.error.c_str()));cyui::tooltip(t(e.error.c_str()));}
+                    if(!e.error.empty()){cyui::textColoured(cyui::palette().warning,"%s",t(explanation(e)));cyui::tooltip(t(e.error.c_str()));}
                     else if(e.state==TrashState::queued){
                         if(trash_view_.paused)cyui::textDim("%s",t("Queue paused"));
                         else cyui::textDim("%lld s",static_cast<long long>(std::max<std::int64_t>(0,(e.ready_at-trash_now_ms()+999)/1000)));
@@ -237,6 +308,17 @@ void Application::tasks(){
                 }ImGui::EndTable();
             }
             ImGui::EndTabItem();
-        }ImGui::EndTabBar();tasks_opened_=true;
+        }}ImGui::EndTabBar();tasks_opened_=true;
+    }
+    if(selected_tasks_.size()==1)for(const auto& e:trash_view_.entries)if(selected_tasks_.count(e.id)){
+        ImGui::BeginChild("task_details",{0,0},ImGuiChildFlags_AlwaysUseWindowPadding);
+        cyui::heading(t("Task details"),3);ImGui::TextWrapped("%s",t(explanation(e)));
+        ImGui::TextWrapped("%s: %s",t("Original path"),e.original_path.c_str());
+        if(!e.restored_path.empty())ImGui::TextWrapped("%s",e.restored_path.c_str());
+        if(e.in_bin&&!trash_pending(e)&&cyui::button(cyui::trLabel("Restore").c_str()))restore_tasks({e.id});
+        if(trash_pending(e)&&cyui::button(cyui::trLabel("Cancel task").c_str()))cancel_tasks({e.id});
+        if(!e.in_bin&&e.action==TrashAction::recycle&&e.state==TrashState::failed&&cyui::button(cyui::trLabel("Retry recycling").c_str()))retry_recycling(e);
+        if(!e.error.empty()&&ImGui::CollapsingHeader(t("Technical details")))ImGui::TextWrapped("%s",t(e.error.c_str()));
+        ImGui::EndChild();break;
     }
 }

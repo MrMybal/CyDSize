@@ -18,8 +18,35 @@ TrashEntry entry(TrashQueue&q,const std::string&id){for(const auto&e:q.snapshot(
 void settled(TrashQueue&q,const std::string&id){wait_for(q,[&](const auto&v){for(const auto&e:v.entries)if(e.id==id)return !trash_pending(e);return false;});}
 void write(const std::filesystem::path&p,const std::string&data){std::ofstream file(p,std::ios::binary);file<<data;require(bool(file),"Cannot write fixture");}
 std::string read(const std::filesystem::path&p){std::ifstream file(p,std::ios::binary);return std::string(std::istreambuf_iterator<char>(file),{});}
-int main(){
+int main(int argc,char** argv){
     try{
+        if(argc==3&&std::string(argv[1])=="--ui-fixture"){
+            const auto base=std::filesystem::absolute(from_utf8(argv[2]));
+            require(base.filename().wstring().find(L"task-ui-")==0&&base.parent_path().filename()==L"artifacts","UI fixture must be in the task-ui artifacts directory");
+            require(!std::filesystem::exists(base),"UI fixture directory must be new");
+            std::filesystem::create_directories(base/L"input"/L"Sample folder");
+            const auto file=base/L"input"/L"Sample file.txt",folder=base/L"input"/L"Sample folder";
+            write(file,"sample file contents");write(folder/L"Nested.txt","sample nested contents");
+            TrashQueue queue(base/L"history",0);wait_for(queue,[](const auto& v){return v.ready;});
+            queue.pause(true);
+            // A directory timestamp change must not reject the selected directory.
+            const auto ids=queue.enqueue({{file,20,0},{folder,22,1}});
+            wait_for(queue,[](const auto& v){return v.entries.size()==2&&v.entries[0].identity_recorded&&v.entries[1].identity_recorded;});
+            write(folder/L"Added after scan.txt","new contents after scheduling");queue.pause(false);
+            for(const auto& id:ids)settled(queue,id);
+            for(const auto& id:ids)require(entry(queue,id).state==TrashState::trashed,"UI fixtures must enter the Recycle Bin");
+            std::cout<<"PASS: disposable UI fixtures recycled, including a directory with a changed scan timestamp.\n";return 0;
+        }
+        if(argc==3&&std::string(argv[1])=="--restore-ui-fixture"){
+            const auto base=std::filesystem::absolute(from_utf8(argv[2]));
+            require(base.filename().wstring().find(L"task-ui-")==0&&base.parent_path().filename()==L"artifacts","UI fixture must be in the task-ui artifacts directory");
+            TrashQueue queue(base/L"history",0);wait_for(queue,[](const auto& v){return v.ready;});
+            std::vector<std::string> ids;for(const auto& e:queue.snapshot().entries)if(e.in_bin&&!trash_pending(e))ids.push_back(e.id);
+            queue.restore_many(ids);queue.pause(false);for(const auto& id:ids)settled(queue,id);
+            require(read(base/L"input"/L"Sample file.txt")=="sample file contents","UI fixture file contents must be restored");
+            require(read(base/L"input"/L"Sample folder"/L"Nested.txt")=="sample nested contents","UI fixture folder contents must be restored");
+            require(read(base/L"input"/L"Sample folder"/L"Added after scan.txt")=="new contents after scheduling","New folder contents must be included and restored");return 0;
+        }
         const auto base=std::filesystem::current_path()/(L"recycle-fixture-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64()));
         std::filesystem::create_directories(base/L"input"/L"dossier été 日本語");
         const auto folder=base/L"input"/L"dossier été 日本語",nested=folder/L"original.txt",file=base/L"input"/L"file.txt";

@@ -4,7 +4,7 @@ title: Mettre à la corbeille et restaurer
 description: Sélection multiple, tâches en arrière-plan, annulation et historique persistant.
 section: Guides
 order: 3
-sourceRevision: 2
+sourceRevision: 3
 ---
 
 ## Sélectionner plusieurs éléments {#selection}
@@ -32,6 +32,10 @@ Ouvrez **Tâches et corbeille → Historique de la corbeille**. Chaque élément
 La restauration utilise la même file d’arrière-plan. Les dossiers parents d’origine manquants sont recréés. Si la destination existe déjà, la restauration échoue avec un conflit en conservant l’élément dans la corbeille ; déplacez ou renommez le fichier concurrent avant de réessayer. Un conflit de dernière seconde est traité avec un nom distinct au lieu d’écraser des données ; le chemin réellement restauré est enregistré.
 
 L’historique reste disponible après restauration et après redémarrage. Il recense les éléments traités par cette installation de CyDSize, pas l’intégralité de la corbeille Windows. Windows peut retirer les données lorsque la corbeille est vidée ou gérée par une autre application. CyDSize ne peut alors plus les restaurer ; la tentative marque l’élément indisponible lorsque son identité enregistrée n’est plus retrouvée.
+
+La page des tâches affiche uniquement les commandes contextuelles applicables, confirme les demandes acceptées et signale une restauration suspendue. Sélectionnez une ligne pour lire le résultat et ses détails techniques repliables. Un changement de date d’un dossier ne bloque plus sa mise à la corbeille ; son identité en attente reste vérifiée. Les fichiers modifiés et les éléments remplacés restent protégés.
+
+Les tentatives en échec proposent **Réessayer la mise à la corbeille**, qui programme une nouvelle tentative pour l’élément actuellement présent au chemin enregistré. L’ancienne tentative reste dans l’historique.
 
 ## Conservation et cibles prises en charge {#storage}
 

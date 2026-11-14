@@ -301,7 +301,7 @@ void TrashQueue::run() noexcept {
                 try{const auto path=absolute_path(from_utf8(task.original_path));
                     if(GetDriveTypeW(path.root_path().c_str())!=DRIVE_FIXED)throw std::runtime_error("Only local fixed drives are supported for recoverable recycling");
                     reject_links(path);const auto info=identity(path);
-                    if(task.expected_modified&&modified(info)!=task.expected_modified)throw std::runtime_error("The item changed since the scan; rescan before recycling it");
+                    if(!(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)&&task.expected_modified&&modified(info)!=task.expected_modified)throw std::runtime_error("The item changed since the scan; rescan before recycling it");
                     task.file_id=file_id(info);task.volume_id=info.dwVolumeSerialNumber;task.directory=(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)!=0;task.identity_recorded=true;
                 }catch(const std::exception&e){task.state=TrashState::failed;task.error=e.what();}
                 {std::lock_guard lock(mutex_);for(auto&e:model_.entries)if(e.id==task.id&&e.state==TrashState::queued){e=task;changed(e);break;}}
@@ -314,7 +314,7 @@ void TrashQueue::run() noexcept {
                 if(task.action==TrashAction::recycle){
                     if(GetDriveTypeW(original.root_path().c_str())!=DRIVE_FIXED)throw std::runtime_error("Only local fixed drives are supported for recoverable recycling");
                     reject_links(original);const auto info=identity(original);
-                    if(task.expected_modified&&modified(info)!=task.expected_modified)throw std::runtime_error("The item changed since the scan; rescan before recycling it");
+                    if(!(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)&&task.expected_modified&&modified(info)!=task.expected_modified)throw std::runtime_error("The item changed since the scan; rescan before recycling it");
                     if(task.file_id!=file_id(info)||task.volume_id!=info.dwVolumeSerialNumber)throw std::runtime_error("The queued file was replaced; rescan before recycling it");
                 }
                 ComPtr<IFileOperation> operation;check(CoCreateInstance(CLSID_FileOperation,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&operation)),"Cannot create Shell operation");
