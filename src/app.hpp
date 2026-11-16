@@ -108,6 +108,7 @@ private:
     bool capture_ = false;
     cydsize::Scanner scanner_;
     cydsize::ScanOptions scan_options_;
+    bool automatic_scan_threads_=true;
     std::vector<cydsize::Drive> drives_;
     std::array<char, 32768> path_{};
     std::array<char, 256> search_{};

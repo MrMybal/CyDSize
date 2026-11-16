@@ -23,10 +23,10 @@ std::string csv_field(const std::string& value) {
     return escaped + "\"";
 }
 json summary(const ScanResult& r, std::size_t limit) {
-    json value = {{"schemaVersion", 1}, {"application", "CyDSize"}, {"version", "0.2.9"},
+    json value = {{"schemaVersion", 1}, {"application", "CyDSize"}, {"version", "0.2.10"},
         {"root", utf8(r.root)}, {"state", state_name(r.state)}, {"partial", r.partial()},
         {"sizeKind", "logical"}, {"hardLinks", "counted_per_entry"}, {"reparsePoints", "skipped"},
-        {"elapsedSeconds", r.elapsed_seconds}, {"nodeCount", r.nodes.size()},
+        {"elapsedSeconds", r.elapsed_seconds}, {"workerThreads",r.worker_threads}, {"nodeCount", r.nodes.size()},
         {"skippedLinks", r.skipped_links}, {"errorCount", r.issue_count},
         {"totalBytes", r.nodes.empty() ? 0 : r.nodes[0].bytes},
         {"fileCount", r.nodes.empty() ? 0 : r.nodes[0].files},

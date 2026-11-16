@@ -4,7 +4,7 @@ title: Lancer une analyse
 description: Suivre la progression, arrêter une analyse et comprendre les résultats partiels.
 section: Guides
 order: 1
-sourceRevision: 4
+sourceRevision: 5
 ---
 
 ## Démarrer et suivre l’analyse {#start}
@@ -23,7 +23,9 @@ Les tailles des dossiers restent leurs totaux complets, même avec un filtre. Lo
 
 **Arrêter** demande l’annulation. Les lots en cours se terminent, les threads quittent et les résultats conservés sont explicitement marqués comme incomplets. Vous pouvez exporter ces résultats partiels après l’arrêt. **F5** relance une nouvelle analyse du chemin de la barre d’outils.
 
-Dans **Options → Paramètres de l’analyse**, choisissez de 1 à 8 threads. La valeur initiale est deux. Davantage de threads peut aider sur un stockage rapide ; un seul thread peut être préférable sur un disque mécanique. Ce paramètre s’applique à l’analyse suivante.
+Dans **Options → Paramètres de l’analyse**, **Threads d’analyse automatiques** est activé par défaut. Il choisit un thread pour les disques sensibles aux déplacements de tête, jusqu’à huit pour les stockages de type SSD et jusqu’à quatre si Windows ne reconnaît pas ce comportement, sans dépasser le nombre de threads CPU. Les partages réseau utilisent jusqu’à deux threads. Désactivez-le pour choisir manuellement de 1 à 8 threads. L’ancien défaut de deux threads passe en automatique ; les valeurs personnalisées et les anciennes configurations chargées explicitement restent manuelles. Les changements s’appliquent à l’analyse suivante.
+
+Les métadonnées sont lues par lots de 64 Kio, avec des buffers réutilisés et moins de verrouillages pour la progression. Les pilotes incompatibles utilisent le parcours Windows de repli. La CLI choisit automatiquement le parallélisme sauf avec **--threads 1..8** ; **--threads auto** l’active explicitement. **--compatible-reader** force le parcours de repli pour le diagnostic. Le SDK C++ expose `automatic_threads` et `bulk_directory_reads` dans `ScanOptions` ; les nombres de threads Python/MCP explicites sont conservés.
 
 La limite d’éléments borne le nombre d’entrées conservées en mémoire. Elle vaut initialement 80 000 000. Lorsqu’elle est atteinte, l’analyse s’arrête avec l’état **Limite atteinte**, sans annoncer une fin complète. Une grande analyse peut consommer beaucoup de mémoire ; réduisez son périmètre si nécessaire.
 

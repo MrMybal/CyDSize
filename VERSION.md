@@ -1,4 +1,4 @@
-# CyDSize 0.2.9
+# CyDSize 0.2.10
 
 [Français](VERSION.fr.md) · **IN DEVELOPMENT**
 
@@ -9,6 +9,7 @@ No packaged release is published on GitHub yet; the repository contains the sour
 
 ## Changes
 
+- Faster directory metadata enumeration with reusable 64 KiB buffers, larger publication batches and fewer progress locks. Automatic desktop/CLI concurrency adapts to storage; manual counts and the compatible reader remain available.
 - Task actions now confirm restore/cancel requests, explain paused queues and show readable per-item errors. Folder timestamp changes no longer block recycling; identity and file-change checks remain active.
 - Fixed the MCP/SDK page closing after provider detection: capability flags retain their boolean types, and malformed provider data is isolated from the scan UI.
 - Distinct folder/file icons, contrasting bar/map labels and share colors for every selected item.

@@ -12,7 +12,7 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Licence de l’application</sub><br><a href="LICENSE"><strong>GPLv3</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.9</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.10</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
       <p><sub>Windows x64 · C++17</sub></p>
     </td>
   </tr>
@@ -22,7 +22,7 @@
 
 Un analyseur d’espace disque natif pour Windows, conçu pour repérer les fichiers et dossiers volumineux. Parcourez les résultats pendant l’analyse, programmez la mise à la corbeille des éléments inutiles et restaurez-les depuis l’historique si nécessaire.
 
-> **EN DÉVELOPPEMENT · 0.2.9**
+> **EN DÉVELOPPEMENT · 0.2.10**
 >
 > Version de développement destinée aux essais et aux retours. Consultez les [notes de version et limites documentées](VERSION.fr.md) avant utilisation.
 

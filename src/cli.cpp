@@ -11,7 +11,7 @@ int wmain(int argc, wchar_t** argv) {
     try {
         SetConsoleCtrlHandler(control, TRUE);
         if (argc < 2 || std::wstring(argv[1]) == L"--help") {
-            std::cout << "CyDSize 0.2.9\n  cydsize-cli drives\n  cydsize-cli scan PATH [--json FILE] [--csv FILE] [--threads 1..8] [--limit 100] [--max-nodes 80000000] [--progress]\n";
+            std::cout << "CyDSize 0.2.10\n  cydsize-cli drives\n  cydsize-cli scan PATH [--json FILE] [--csv FILE] [--threads auto|1..8] [--limit 100] [--max-nodes 80000000] [--progress] [--compatible-reader]\n";
             return 0;
         }
         if (std::wstring(argv[1]) == L"drives") {
@@ -20,7 +20,7 @@ int wmain(int argc, wchar_t** argv) {
             std::cout << value.dump(2) << '\n'; return 0;
         }
         if (std::wstring(argv[1]) != L"scan" || argc < 3) throw std::invalid_argument("Expected scan PATH or drives");
-        ScanOptions options; std::filesystem::path json_path, csv_path;
+        ScanOptions options;options.automatic_threads=true; std::filesystem::path json_path, csv_path;
         std::size_t limit = 100; bool progress = false;
         auto integer = [](const wchar_t* text, std::uint64_t maximum) {
             std::wstring value(text); std::size_t consumed = 0;
@@ -32,10 +32,11 @@ int wmain(int argc, wchar_t** argv) {
         for (int i = 3; i < argc; ++i) {
             const std::wstring option(argv[i]);
             if (option == L"--progress") { progress = true; continue; }
+            if (option == L"--compatible-reader") { options.bulk_directory_reads=false;continue; }
             if (i + 1 >= argc) throw std::invalid_argument("Missing option value");
             if (option == L"--json") json_path = argv[++i];
             else if (option == L"--csv") csv_path = argv[++i];
-            else if (option == L"--threads") options.threads = static_cast<unsigned>(integer(argv[++i], 8));
+            else if (option == L"--threads") {const std::wstring value(argv[++i]);options.automatic_threads=value==L"auto";if(!options.automatic_threads)options.threads=static_cast<unsigned>(integer(value.c_str(),8));}
             else if (option == L"--max-nodes") options.max_nodes = static_cast<std::uint32_t>(integer(argv[++i], 100'000'000));
             else if (option == L"--limit") limit = static_cast<std::size_t>(integer(argv[++i], 100'000));
             else throw std::invalid_argument("Unknown option");

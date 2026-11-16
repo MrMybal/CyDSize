@@ -1,5 +1,6 @@
 #include <cydsize/scanner.hpp>
 #include <windows.h>
+#include <winioctl.h>
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
@@ -7,6 +8,8 @@
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
+#include <array>
 
 namespace cydsize {
 namespace {
@@ -16,13 +19,30 @@ std::wstring extended(const std::filesystem::path& path) {
     if (value.rfind(L"\\\\", 0) == 0) return L"\\\\?\\UNC\\" + value.substr(2);
     return L"\\\\?\\" + value;
 }
-bool encode_name(const wchar_t* name, std::string& result) {
-    const int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, name, -1, nullptr, 0, nullptr, nullptr);
-    if (!size) return false;
-    result.resize(size);
-    if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, name, -1, result.data(), size, nullptr, nullptr)) return false;
-    result.pop_back();
+bool encode_name(std::wstring_view name, std::string& result) {
+    result.resize(name.size());bool ascii=true;
+    for(std::size_t i=0;i<name.size();++i){if(name[i]>127){ascii=false;break;}result[i]=static_cast<char>(name[i]);}
+    if(ascii)return true;
+    result.resize(name.size()*3);
+    const auto written=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,name.data(),static_cast<int>(name.size()),result.data(),static_cast<int>(result.size()),nullptr,nullptr);
+    if(!written)return false;result.resize(written);
     return true;
+}
+unsigned automatic_workers(const std::filesystem::path& root){
+    const auto cores=std::max(1u,std::thread::hardware_concurrency());
+    unsigned preferred=root.native().rfind(L"\\\\",0)==0?2u:4u;
+    wchar_t mount[32768]{},volume[64]{};
+    if(GetVolumePathNameW(root.c_str(),mount,32768)&&GetVolumeNameForVolumeMountPointW(mount,volume,64)){
+        std::wstring path=volume;if(!path.empty()&&path.back()==L'\\')path.pop_back();
+        HANDLE handle=CreateFileW(path.c_str(),0,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,0,nullptr);
+        if(handle!=INVALID_HANDLE_VALUE){
+            STORAGE_PROPERTY_QUERY query{};query.PropertyId=StorageDeviceSeekPenaltyProperty;query.QueryType=PropertyStandardQuery;
+            DEVICE_SEEK_PENALTY_DESCRIPTOR descriptor{};DWORD returned=0;
+            if(DeviceIoControl(handle,IOCTL_STORAGE_QUERY_PROPERTY,&query,sizeof(query),&descriptor,sizeof(descriptor),&returned,nullptr)&&returned>=sizeof(descriptor))preferred=descriptor.IncursSeekPenalty?1u:8u;
+            CloseHandle(handle);
+        }
+    }
+    return std::min(cores,preferred);
 }
 // Replacement characters are only for diagnostics. Never use this result to
 // reconstruct a filesystem path or queue a destructive operation.
@@ -104,24 +124,12 @@ void Scanner::run(ScanOptions options) noexcept {
         if (inaccessible) result_.nodes[id].inaccessible = true;
         if (result_.issues.size() < 2000) result_.issues.push_back({display_path(path), win_error(code), code});
     };
-    auto scan_directory = [&](const Task& task) {
-        { std::unique_lock lock(mutex_); result_.current_path = utf8(task.path); }
-        WIN32_FIND_DATAW data{};
-        auto pattern = extended(task.path); if (pattern.back() != L'\\') pattern += L'\\'; pattern += L'*';
-        HANDLE handle = FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
-        if (handle == INVALID_HANDLE_VALUE && GetLastError() == ERROR_INVALID_PARAMETER)
-            handle = FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data, FindExSearchNameMatch, nullptr, 0);
-        if (handle == INVALID_HANDLE_VALUE) {
-            const DWORD error = GetLastError();
-            if (error != ERROR_FILE_NOT_FOUND && error != ERROR_NO_MORE_FILES) issue(task.id, task.path, error);
-            return;
-        }
-        struct FindGuard { HANDLE h; ~FindGuard() { FindClose(h); } } guard{handle};
-        std::vector<Node> batch;
-        batch.reserve(256);
+    auto scan_directory = [&](const Task& task,std::vector<Node>& batch,std::vector<Task>& discovered,void* buffer,std::chrono::steady_clock::time_point& progress_at) {
+        const auto now=std::chrono::steady_clock::now();
+        if(now>=progress_at){std::unique_lock lock(mutex_);result_.current_path=utf8(task.path);progress_at=now+std::chrono::milliseconds(100);}
         auto flush = [&] {
             if (batch.empty()) return;
-            std::vector<Task> discovered;
+            discovered.clear();
             {
                 std::unique_lock lock(mutex_);
                 std::uint64_t bytes = 0, files = 0, folders = 0;
@@ -158,36 +166,76 @@ void Scanner::run(ScanOptions options) noexcept {
             }
             batch.clear();
         };
-        do {
-            if (cancel_) break;
-            if (wcscmp(data.cFileName, L".") == 0 || wcscmp(data.cFileName, L"..") == 0) continue;
+        auto accept=[&](std::wstring_view name,DWORD attributes,std::int64_t timestamp,std::uint64_t size){
+            if(name==L"."||name==L"..")return;
             Node node;
-            if (!encode_name(data.cFileName, node.name)) {
+            if (!encode_name(name, node.name)) {
                 const DWORD error = GetLastError();
-                issue(task.id, task.path / data.cFileName, error, false);
-                continue;
+                issue(task.id, task.path / std::wstring(name), error, false);return;
             }
-            node.directory = (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-            node.reparse = (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
-            node.modified = unix_time(data.ftLastWriteTime);
-            if (!node.directory && !node.reparse) node.bytes = (std::uint64_t(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
+            node.directory = (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+            node.reparse = (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+            node.modified = timestamp;
+            if (!node.directory && !node.reparse) node.bytes = size;
             batch.push_back(std::move(node));
-            if (batch.size() == 256) flush();
+            if (batch.size() == 1024) flush();
+        };
+        if(options.bulk_directory_reads){
+            HANDLE directory=CreateFileW(extended(task.path).c_str(),FILE_LIST_DIRECTORY,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+            if(directory!=INVALID_HANDLE_VALUE){
+                struct Guard{HANDLE h;~Guard(){CloseHandle(h);}}guard{directory};
+                bool first=true,unsupported=false;
+                while(!cancel_){
+                    if(!GetFileInformationByHandleEx(directory,first?FileFullDirectoryRestartInfo:FileFullDirectoryInfo,buffer,64*1024)){
+                        const auto error=GetLastError();
+                        unsupported=first&&(error==ERROR_INVALID_PARAMETER||error==ERROR_NOT_SUPPORTED||error==ERROR_INVALID_FUNCTION||error==ERROR_ACCESS_DENIED);
+                        if(!unsupported&&error!=ERROR_NO_MORE_FILES&&error!=ERROR_FILE_NOT_FOUND)issue(task.id,task.path,error);
+                        break;
+                    }
+                    first=false;std::size_t offset=0;
+                    for(;;){
+                        constexpr auto header=offsetof(FILE_FULL_DIR_INFO,FileName);
+                        if(offset>64*1024-header){issue(task.id,task.path,ERROR_INVALID_DATA);break;}
+                        const auto* item=reinterpret_cast<const FILE_FULL_DIR_INFO*>(static_cast<const unsigned char*>(buffer)+offset);
+                        if(!item->FileNameLength||item->FileNameLength%sizeof(wchar_t)||item->FileNameLength>64*1024-offset-header){issue(task.id,task.path,ERROR_INVALID_DATA);break;}
+                        accept({item->FileName,item->FileNameLength/sizeof(wchar_t)},item->FileAttributes,item->LastWriteTime.QuadPart/10000000LL-11644473600LL,static_cast<std::uint64_t>(item->EndOfFile.QuadPart));
+                        if(cancel_||!item->NextEntryOffset)break;
+                        if(item->NextEntryOffset<header+item->FileNameLength||item->NextEntryOffset%8||item->NextEntryOffset>64*1024-offset){issue(task.id,task.path,ERROR_INVALID_DATA);break;}
+                        offset+=item->NextEntryOffset;
+                    }
+                }
+                if(!unsupported){flush();return;}
+            }
+            // A directory replaced by a junction must not make the fallback follow it.
+            const auto attributes=GetFileAttributesW(extended(task.path).c_str());
+            if(attributes!=INVALID_FILE_ATTRIBUTES&&(attributes&FILE_ATTRIBUTE_REPARSE_POINT)){issue(task.id,task.path,ERROR_CANT_ACCESS_FILE);return;}
+        }
+        WIN32_FIND_DATAW data{};auto pattern=extended(task.path);if(pattern.back()!=L'\\')pattern+=L'\\';pattern+=L'*';
+        HANDLE handle=FindFirstFileExW(pattern.c_str(),FindExInfoBasic,&data,FindExSearchNameMatch,nullptr,FIND_FIRST_EX_LARGE_FETCH);
+        if(handle==INVALID_HANDLE_VALUE&&GetLastError()==ERROR_INVALID_PARAMETER)handle=FindFirstFileExW(pattern.c_str(),FindExInfoBasic,&data,FindExSearchNameMatch,nullptr,0);
+        if(handle==INVALID_HANDLE_VALUE){const auto error=GetLastError();if(error!=ERROR_FILE_NOT_FOUND&&error!=ERROR_NO_MORE_FILES)issue(task.id,task.path,error);return;}
+        struct FindGuard{HANDLE h;~FindGuard(){FindClose(h);}}guard{handle};
+        do {
+            if(cancel_)break;
+            accept(data.cFileName,data.dwFileAttributes,unix_time(data.ftLastWriteTime),(std::uint64_t(data.nFileSizeHigh)<<32)|data.nFileSizeLow);
         } while (FindNextFileW(handle, &data));
         const DWORD last_error = GetLastError();
         flush();
         if (!cancel_ && last_error != ERROR_NO_MORE_FILES) issue(task.id, task.path, last_error);
     };
     auto work = [&] {
+        alignas(8) std::array<unsigned char,64*1024> buffer;
+        std::vector<Node> batch;batch.reserve(1024);std::vector<Task> discovered;
+        std::chrono::steady_clock::time_point progress_at{};
         for (;;) {
             Task task;
             {
                 std::unique_lock lock(queue_mutex);
                 condition.wait(lock, [&] { return cancel_ || !queue.empty() || active == 0; });
                 if (cancel_ || queue.empty()) return;
-                task = std::move(queue.front()); queue.pop_front(); ++active;
+                task = std::move(queue.back()); queue.pop_back(); ++active;
             }
-            try { scan_directory(task); }
+            try { scan_directory(task,batch,discovered,buffer.data(),progress_at); }
             catch (const std::exception& e) {
                 failed = true; cancel_ = true;
                 std::unique_lock lock(mutex_); ++result_.issue_count;
@@ -199,6 +247,8 @@ void Scanner::run(ScanOptions options) noexcept {
         }
     };
     try {
+        if(options.automatic_threads)options.threads=automatic_workers(result_.root);
+        {std::unique_lock lock(mutex_);result_.worker_threads=options.threads;}
         queue.push_back({0, result_.root});
         std::vector<std::thread> workers;
         // Guarantee joining even if a later thread cannot be created.

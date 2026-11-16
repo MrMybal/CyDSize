@@ -4,7 +4,7 @@ title: Scanning drives and folders
 description: Follow progress, stop scans and understand incomplete results.
 section: Guides
 order: 1
-revision: 4
+revision: 5
 ---
 
 ## Start and follow a scan {#start}
@@ -23,7 +23,9 @@ Folder sizes remain full folder totals, even when files are filtered. While a fi
 
 **Stop** requests cancellation. The current batches finish, worker threads exit, and the retained results are explicitly marked incomplete. You can export these partial results once the scan has stopped. **F5** runs a fresh scan of the path in the toolbar.
 
-Under **Options → Scan settings**, choose 1–8 worker threads. Two is the default. More threads can help on fast storage; a single worker can be preferable on a mechanical drive. The setting applies to the next scan.
+Under **Options → Scan settings**, **Automatic scan threads** is enabled by default. It selects one worker for seek-sensitive storage, up to eight for SSD-like storage, or up to four if Windows cannot identify its seek behavior, capped by the CPU thread count. Network shares use up to two workers. Disable it to select 1–8 workers manually. Old default two-worker preferences upgrade to automatic mode; custom counts and explicitly loaded old configurations stay manual. Changes apply to the next scan.
+
+Directory metadata is read in 64 KiB batches with reusable worker buffers and fewer progress locks. Drivers that do not support this method use the compatible Windows enumeration path. CLI scans use automatic concurrency unless **--threads 1..8** is supplied; **--threads auto** selects it explicitly. **--compatible-reader** forces the fallback for diagnostics. The C++ SDK exposes `automatic_threads` and `bulk_directory_reads` in `ScanOptions`; explicit Python/MCP thread counts are preserved.
 
 The node limit bounds how many file/folder entries are retained in memory. The default is 80,000,000 entries. Reaching it stops the scan with **Limit reached**, rather than claiming it completed. Large scans can use substantial memory; scan a narrower folder when appropriate.
 

@@ -68,6 +68,8 @@ void register_language() {
         {"Some Windows folders remain protected even with administrator rights. Reparse points are skipped to avoid loops.", "Certains dossiers Windows restent protégés même en administrateur. Les points de réanalyse sont ignorés pour éviter les boucles."},
         {"Options", "Options"}, {"Appearance", "Apparence"}, {"Language", "Langue"}, {"Theme", "Thème"},
         {"Text size", "Taille du texte"}, {"Scan settings", "Paramètres de l’analyse"}, {"Scan threads", "Threads d’analyse"},
+        {"Automatic scan threads", "Threads d’analyse automatiques"},
+        {"Adjusts scan parallelism to your disk automatically. Turn this off to choose the number of threads.", "Adapte automatiquement le parallélisme de l’analyse à votre disque. Désactivez cette option pour choisir le nombre de threads."},
         {"Node limit", "Limite d’éléments"}, {"Applies to the next scan.", "S’applique à la prochaine analyse."},
         {"Preferences are saved automatically beside the application in data/preferences.json.", "Les préférences sont enregistrées automatiquement dans data/preferences.json à côté de l’application."},
         {"Scan configuration", "Configuration d’analyse"}, {"Save configuration", "Enregistrer la configuration"},
@@ -218,7 +220,8 @@ void Application::set_language(const std::string& locale) {
 }
 void Application::scan(const std::filesystem::path& path) {
     try {
-        scanner_.start(path, scan_options_); was_running_ = true; selected_ = navigation_.current = 0; search_[0] = 0;
+        auto options=scan_options_;options.automatic_threads=automatic_scan_threads_;
+        scanner_.start(path, options); was_running_ = true; selected_ = navigation_.current = 0; search_[0] = 0;
         navigation_.reset(); filter_build_.reset(); pending_folder_=no_node; matching_.clear();matching_bytes_.clear();
         sorted_.clear(); expanded_.clear(); expanded_.insert(0); rows_dirty_=true; map_scope_=row_scope_=no_node; cache_revision_ = UINT64_MAX; page_ = 0;
         selected_nodes_={0};selection_anchor_=no_node;node_tasks_.clear();scan_dirty_=false;scan_started_at_=trash_now_ms();scan_root_key_=trash_path_key(std::filesystem::absolute(path));trash_revision_=UINT64_MAX;
@@ -359,7 +362,7 @@ void Application::sidebar() {
     if (cyui::sidebarItem(cyui::icon::settings, trLabel("Options").c_str(), page_ == 4)) page_ = 4;
     if (cyui::sidebarItem(cyui::icon::code, trLabel("MCP / SDK").c_str(), page_ == 5)) page_ = 5;
     if (cyui::sidebarItem(cyui::icon::help, trLabel("Documentation").c_str(), false)) help();
-    cyui::space(8); ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("v0.2.9  /  %s", translated("Portable / local"));
+    cyui::space(8); ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("v0.2.10  /  %s", translated("Portable / local"));
 }
 void Application::toolbar() {
     cyui::ScopedVar padding(ImGuiStyleVar_WindowPadding, cyui::dp(8, 7));
@@ -811,9 +814,11 @@ void Application::options() {
         }cyui::endSection();
     }
     if(cyui::beginSection(translated("Scan settings"))){
+        if(ImGui::Checkbox(trLabel("Automatic scan threads").c_str(),&automatic_scan_threads_))changed=true;
+        ImGui::PushTextWrapPos(0);cyui::textDim("%s",translated("Adjusts scan parallelism to your disk automatically. Turn this off to choose the number of threads."));ImGui::PopTextWrapPos();
         if(cyui::beginProperties("scan_settings",160)){
-            cyui::property(translated("Scan threads"));int threads=static_cast<int>(scan_options_.threads);
-            if(ImGui::SliderInt("##threads",&threads,1,8)){scan_options_.threads=static_cast<unsigned>(threads);changed=true;}
+            if(!automatic_scan_threads_){cyui::property(translated("Scan threads"));int threads=static_cast<int>(scan_options_.threads);
+                if(ImGui::SliderInt("##threads",&threads,1,8)){scan_options_.threads=static_cast<unsigned>(threads);changed=true;}}
             cyui::property(translated("Node limit"));int limit=static_cast<int>(scan_options_.max_nodes);
             if(ImGui::InputInt("##nodes",&limit,100000,1000000)){scan_options_.max_nodes=static_cast<std::uint32_t>(std::clamp(limit,1000,100000000));changed=true;}
             cyui::endProperties();
@@ -834,7 +839,7 @@ void Application::options() {
         ImGui::PushTextWrapPos(0);cyui::textFaint("%s",translated("CyDSize get starts a scan from a folder, drive or folder background. On Windows 11, use Show more options."));ImGui::PopTextWrapPos();cyui::endSection();
     }
     if(cyui::beginSection(translated("Licenses"))){
-        ImGui::TextUnformatted("CyDSize 0.2.9 - GPL-3.0-only\nCopyright (C) 2026 CyDSize contributors");
+        ImGui::TextUnformatted("CyDSize 0.2.10 - GPL-3.0-only\nCopyright (C) 2026 CyDSize contributors");
         ImGui::PushTextWrapPos(0);cyui::textDim("%s",translated("You may redistribute and modify CyDSize under GPLv3. This software comes with no warranty."));ImGui::PopTextWrapPos();
         if(cyui::button(trLabel("Open application license").c_str()))ShellExecuteW(window_,L"open",(platform::executable_directory()/L"licenses"/L"CyDSize-GPL-3.0.txt").c_str(),nullptr,nullptr,SW_SHOWNORMAL);
         cyui::space(8);
@@ -877,7 +882,7 @@ void Application::export_report(bool json) {
 std::filesystem::path Application::preferences_path() const{return platform::executable_directory()/L"data"/L"preferences.json";}
 void Application::save_preferences() {
     try{const auto file=preferences_path();std::filesystem::create_directories(file.parent_path());
-        nlohmann::json value={{"schemaVersion",1},{"language",language_},{"theme",theme_},{"textScale",text_scale_},{"path",path_.data()},{"threads",scan_options_.threads},{"maxNodes",scan_options_.max_nodes},{"defaultMaxNodes",default_max_nodes},{"showMap",show_map_},{"showDetails",show_details_},{"viewMode",folder_view_?"folder":"tree"},{"percentageBase",percentage_base_}};
+        nlohmann::json value={{"schemaVersion",1},{"language",language_},{"theme",theme_},{"textScale",text_scale_},{"path",path_.data()},{"threads",scan_options_.threads},{"automaticScanThreads",automatic_scan_threads_},{"maxNodes",scan_options_.max_nodes},{"defaultMaxNodes",default_max_nodes},{"showMap",show_map_},{"showDetails",show_details_},{"viewMode",folder_view_?"folder":"tree"},{"percentageBase",percentage_base_}};
         auto temporary=file;temporary+=L".tmp";std::ofstream stream(temporary);stream<<value.dump(2);stream.close();
         if(!stream)throw std::runtime_error("Cannot save preferences");
         if(!MoveFileExW(temporary.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))throw std::runtime_error("Cannot replace preferences");
@@ -893,6 +898,7 @@ void Application::load_preferences() {
         folder_view_=value.value("viewMode",std::string("tree"))=="folder";
         percentage_base_=std::clamp(value.value("percentageBase",0),0,2);
         scan_options_.threads=std::clamp(value.value("threads",2u),1u,8u);
+        automatic_scan_threads_=value.value("automaticScanThreads",scan_options_.threads==2);
         auto limit=value.value("maxNodes",default_max_nodes);
         const auto previous_default=value.value("defaultMaxNodes",8'000'000u);
         if(limit==previous_default&&previous_default<default_max_nodes)limit=default_max_nodes;
@@ -902,7 +908,7 @@ void Application::load_preferences() {
 }
 void Application::save_configuration() {
     const auto output=platform::choose_file(window_,true,L"JSON (*.json)\0*.json\0\0",L"json");if(output.empty())return;
-    try{nlohmann::json value={{"schemaVersion",1},{"application","CyDSize"},{"path",path_.data()},{"threads",scan_options_.threads},{"maxNodes",scan_options_.max_nodes}};
+    try{nlohmann::json value={{"schemaVersion",1},{"application","CyDSize"},{"path",path_.data()},{"threads",scan_options_.threads},{"automaticScanThreads",automatic_scan_threads_},{"maxNodes",scan_options_.max_nodes}};
         std::ofstream file(output);file<<value.dump(2);file.flush();if(!file)throw std::runtime_error("Cannot save configuration");cyui::notify(translated("Configuration saved"),cyui::Tone::success);
     }catch(const std::exception&e){cyui::notify(translated(e.what()),cyui::Tone::error);}
 }
@@ -913,6 +919,7 @@ void Application::load_configuration() {
         const auto path=value.at("path").get<std::string>();const auto threads=value.at("threads").get<int>();const auto nodes=value.at("maxNodes").get<std::int64_t>();
         if(path.size()>=path_.size()||threads<1||threads>8||nodes<1000||nodes>100000000)throw std::runtime_error("Invalid configuration values");
         strcpy_s(path_.data(),path_.size(),path.c_str());scan_options_.threads=static_cast<unsigned>(threads);scan_options_.max_nodes=static_cast<std::uint32_t>(nodes);
+        automatic_scan_threads_=value.value("automaticScanThreads",false);
         save_preferences();cyui::notify(translated("Configuration loaded"),cyui::Tone::success);
     }catch(const std::exception&e){cyui::notify(translated(e.what()),cyui::Tone::error);}
 }
@@ -945,6 +952,7 @@ nlohmann::json Application::preview_diagnostics() {
     value["minTextContrast"]=text_contrast;value["minMapContrast"]=map_contrast;value["minSemanticContrast"]=semantic_contrast;
     scanner_.visit([&](const auto& result){
         if(result.nodes.empty())return;
+        value["scanSeconds"]=result.elapsed_seconds;value["scanThreads"]=result.worker_threads;value["scanFiles"]=result.nodes[0].files;value["scanFolders"]=result.nodes[0].folders;value["scanBytes"]=result.nodes[0].bytes;
         value["denominator"]=shown_bytes(result,percentage_base_==2?0:navigation_.current);
         value["folder"]=cydsize::utf8(result.path(navigation_.current));value["filtered"]=filtered_sizes();value["rows"]=nlohmann::json::array();
         for(const auto& row:flat_rows_){if(value["rows"].size()>=100)break;const auto id=row.first;value["rows"].push_back({{"name",result.nodes[id].name},{"directory",result.nodes[id].directory},{"bytes",shown_bytes(result,id)},{"share",percentage(result,id,navigation_.current)},{"selected",selected_nodes_.count(id)!=0}});}

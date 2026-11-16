@@ -33,9 +33,11 @@ int main() {
         const bool sized=SetFilePointerEx(file,length,nullptr,FILE_BEGIN)&&SetEndOfFile(file);CloseHandle(file);require(sized,"Cannot size fixture");
         const auto expected_bytes=17+2048+33+2+static_cast<std::uint64_t>(length.QuadPart);
         const bool linked=CreateSymbolicLinkW((root/L"loop").c_str(),root.c_str(),SYMBOLIC_LINK_FLAG_DIRECTORY|SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)!=0;
-        for(unsigned threads:{1u,2u,8u}){
-            Scanner scanner;scanner.start(root,{threads,10000});scanner.wait();const auto result=scanner.snapshot();
+        for(bool bulk:{false,true})for(unsigned threads:{1u,2u,8u}){
+            ScanOptions options{threads,10000};options.bulk_directory_reads=bulk;
+            Scanner scanner;scanner.start(root,options);scanner.wait();const auto result=scanner.snapshot();
             require(result.state==ScanState::completed,"Scan must complete");require(!result.partial(),"Complete fixture must not be partial");
+            require(result.worker_threads==threads,"Explicit thread counts must be preserved");
             require(result.nodes[0].bytes==expected_bytes,"64-bit byte sum mismatch");require(result.nodes[0].files==5,"File count mismatch");
             require(result.nodes[0].folders==3,"Folder count mismatch");require(result.skipped_links==(linked?1u:0u),"Links must not be traversed");
             require(result.extensions.at(".txt").bytes==50,"Extension normalization mismatch");
@@ -51,6 +53,9 @@ int main() {
         Scanner limited;limited.start(root,{2,1});limited.wait();auto partial=limited.snapshot();
         require(partial.state==ScanState::limited&&partial.partial()&&partial.nodes.size()==1,"Node limit must produce explicit partial results");
         Scanner empty;empty.start(root/L"Empty");empty.wait();require(empty.snapshot().nodes[0].bytes==0,"Empty directory size must be zero");
+        ScanOptions automatic;automatic.automatic_threads=true;Scanner automatic_scan;automatic_scan.start(root,automatic);automatic_scan.wait();
+        const auto automatic_result=automatic_scan.snapshot();require(automatic_result.worker_threads>=1&&automatic_result.worker_threads<=8,"Automatic thread count must be bounded");
+        require(automatic_result.nodes[0].bytes==expected_bytes,"Automatic concurrency must preserve exact totals");
         bool rejected=false;try{empty.start(root/L"a.TXT");}catch(const std::exception&){rejected=true;}require(rejected,"Files cannot be scan roots");
         rejected=false;try{empty.start(root,{0,100});}catch(const std::exception&){rejected=true;}require(rejected,"Invalid thread count must be rejected");
         rejected=false;try{empty.start(root/L"missing");}catch(const std::exception&){rejected=true;}require(rejected,"Missing roots must be rejected");
@@ -65,8 +70,9 @@ int main() {
         require(CreateDirectoryW((malformed/invalid_folder).c_str(),nullptr)!=0,"Cannot create malformed UTF-16 folder fixture");
         std::filesystem::create_directory(malformed/L"folder-\U0001F4BE");
         write_file(malformed/L"folder-\U0001F4BE"/L"valid.txt",7);
-        for(unsigned threads:{1u,8u}){
-            Scanner scanner;scanner.start(malformed,{threads,10000});scanner.wait();const auto result=scanner.snapshot();
+        for(bool bulk:{false,true})for(unsigned threads:{1u,8u}){
+            ScanOptions options{threads,10000};options.bulk_directory_reads=bulk;
+            Scanner scanner;scanner.start(malformed,options);scanner.wait();const auto result=scanner.snapshot();
             require(result.state==ScanState::completed&&result.partial(),"Malformed UTF-16 must produce a completed partial scan");
             require(result.issue_count==2&&result.issues.size()==2,"Malformed names must be reported individually");
             require(result.nodes[0].bytes==38&&result.nodes[0].files==2&&result.nodes[0].folders==1,"Valid entries after malformed names must still be scanned");
@@ -82,11 +88,14 @@ int main() {
         Scanner invalid_scan;invalid_scan.start(only_invalid);invalid_scan.wait();const auto invalid_result=invalid_scan.snapshot();
         require(invalid_result.state==ScanState::completed&&invalid_result.issue_count==1&&invalid_result.nodes.size()==1,"A malformed-only folder must complete with an explicit issue");
         const auto many=fixture.base/L"many";std::filesystem::create_directory(many);
-        for(int i=0;i<1000;++i)write_file(many/(std::to_wstring(i)+L".dat"),static_cast<std::size_t>(i));
+        for(int i=0;i<2500;++i)write_file(many/(std::to_wstring(i)+L".dat"),static_cast<std::size_t>(i));
         Scanner cancel;cancel.start(many,{1,10000});cancel.cancel();cancel.wait();require(cancel.snapshot().state==ScanState::cancelled,"Cancellation must reach a terminal cancelled state");
         cancel.start(many,{4,10000});while(cancel.running())cancel.visit([](const ScanResult&r){
             std::uint64_t bytes=0;for(const auto&e:r.extensions)bytes+=e.second.bytes;require(bytes==r.nodes[0].bytes,"Progress snapshots must be internally consistent");
-        });cancel.wait();require(cancel.snapshot().nodes[0].bytes==499500,"Parallel scan totals mismatch");
+        });cancel.wait();require(cancel.snapshot().nodes[0].bytes==3123750,"Parallel scan totals mismatch");
+        Scanner batch_limit;batch_limit.start(many,{8,1500});batch_limit.wait();const auto capped=batch_limit.snapshot();
+        require(capped.state==ScanState::limited&&capped.nodes.size()==1500&&capped.nodes[0].files==1499,"Limits across directory buffers must retain the exact entry budget");
+        require(capped.nodes[0].bytes==capped.extensions.at(".dat").bytes,"Limited batch totals must remain coherent");
         std::cout<<"PASS: aggregation, 64-bit sparse sizes, Unicode, malformed UTF-16 isolation, extensions, parallelism, reports, limits, empty/missing roots, cancellation, coherent live views";
         std::cout<<(linked?", symlink loop skipped\n":" (symlink creation unavailable; loop check skipped)\n");
         return 0;

@@ -19,6 +19,8 @@ enum class ScanState { idle, running, completed, cancelled, failed, limited };
 struct ScanOptions {
     unsigned threads = 2;
     std::uint32_t max_nodes = default_max_nodes;
+    bool automatic_threads = false; // Storage-aware concurrency; false honors threads.
+    bool bulk_directory_reads = true; // Unsupported drivers fall back to Win32 enumeration.
 };
 struct Node {
     NodeId parent = no_node;
@@ -43,6 +45,7 @@ struct ScanResult {
     std::vector<Issue> issues; // First 2000 errors; issue_count is unbounded.
     std::uint64_t issue_count = 0, skipped_links = 0, revision = 0;
     double elapsed_seconds = 0;
+    unsigned worker_threads = 0;
     ScanState state = ScanState::idle;
     std::string current_path;
     bool partial() const { return state != ScanState::completed || issue_count != 0; }
