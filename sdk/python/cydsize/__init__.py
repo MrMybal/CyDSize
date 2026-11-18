@@ -1,8 +1,10 @@
 """CyDSize's Python SDK. All filesystem analysis runs in the native C++ CLI."""
 from __future__ import annotations
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+from queue import Empty, Queue
 import subprocess
 from typing import Callable
 
@@ -58,30 +60,51 @@ class Client:
             args.extend(('--csv', str(Path(csv_output).resolve())))
         if on_progress is not None:
             args.append('--progress')
-        process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   encoding='utf-8', creationflags=subprocess.CREATE_NO_WINDOW)
-        try:
-            while True:
-                if check_cancelled is not None:
-                    check_cancelled()
+        with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              encoding='utf-8', creationflags=subprocess.CREATE_NO_WINDOW) as process:
+            lines = Queue()
+
+            def read_stderr():
                 try:
-                    stdout, stderr = process.communicate(timeout=.1)
-                    break
-                except subprocess.TimeoutExpired as timeout:
-                    if on_progress is not None and timeout.stderr:
-                        text = timeout.stderr.decode('utf-8', errors='replace') if isinstance(timeout.stderr, bytes) else timeout.stderr
-                        lines = text.splitlines()
-                        if lines:
+                    for line in process.stderr:
+                        lines.put(line)
+                finally:
+                    lines.put(None)
+
+            with ThreadPoolExecutor(max_workers=2) as readers:
+                try:
+                    stdout = readers.submit(process.stdout.read)
+                    stderr = readers.submit(read_stderr)
+                    diagnostics = []
+                    while True:
+                        if check_cancelled is not None:
+                            check_cancelled()
+                        try:
+                            line = lines.get(timeout=.1)
+                        except Empty:
+                            continue
+                        if line is None:
+                            break
+                        if on_progress is not None:
                             try:
-                                update = json.loads(lines[-1])
+                                update = json.loads(line)
                             except ValueError:
+                                update = None
+                            if isinstance(update, dict) and 'files' in update and 'bytes' in update:
+                                on_progress(update)
                                 continue
-                            on_progress(update)
-                    continue
-            if process.returncode not in (0, 3):
-                raise ScanError(stderr.strip() or f'Native scanner exited with code {process.returncode}')
-            return json.loads(stdout)
-        finally:
-            if process.poll() is None:
-                process.terminate()
-            process.communicate()
+                        diagnostics.append(line)
+                    stderr.result()
+                    while process.poll() is None:
+                        if check_cancelled is not None:
+                            check_cancelled()
+                        try:
+                            process.wait(timeout=.1)
+                        except subprocess.TimeoutExpired:
+                            continue
+                    if process.returncode not in (0, 3):
+                        raise ScanError(''.join(diagnostics).strip() or f'Native scanner exited with code {process.returncode}')
+                    return json.loads(stdout.result())
+                finally:
+                    if process.poll() is None:
+                        process.terminate()

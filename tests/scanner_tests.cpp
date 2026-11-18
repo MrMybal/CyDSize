@@ -6,6 +6,21 @@
 #include <iostream>
 #include <stdexcept>
 #include <numeric>
+#include <algorithm>
+#include <cstdlib>
+#include <new>
+
+// One-shot fault in a large vector growth, armed only for the allocation regression.
+static std::atomic_size_t fail_allocation_at{0};
+void* operator new(std::size_t size) {
+    auto threshold = fail_allocation_at.load(std::memory_order_relaxed);
+    if (threshold && size >= threshold && fail_allocation_at.compare_exchange_strong(threshold, 0))
+        throw std::bad_alloc();
+    if (void* memory = std::malloc(size ? size : 1)) return memory;
+    throw std::bad_alloc();
+}
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 
 using namespace cydsize;
 void require(bool ok, const char* message) { if (!ok) throw std::runtime_error(message); }
@@ -33,6 +48,9 @@ int main() {
         const bool sized=SetFilePointerEx(file,length,nullptr,FILE_BEGIN)&&SetEndOfFile(file);CloseHandle(file);require(sized,"Cannot size fixture");
         const auto expected_bytes=17+2048+33+2+static_cast<std::uint64_t>(length.QuadPart);
         const bool linked=CreateSymbolicLinkW((root/L"loop").c_str(),root.c_str(),SYMBOLIC_LINK_FLAG_DIRECTORY|SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)!=0;
+        WIN32_FILE_ATTRIBUTE_DATA metadata{};
+        require(GetFileAttributesExW((root/L"a.TXT").c_str(), GetFileExInfoStandard, &metadata), "Cannot read fixture timestamp");
+        const auto exact_time = (std::uint64_t(metadata.ftLastWriteTime.dwHighDateTime) << 32) | metadata.ftLastWriteTime.dwLowDateTime;
         for(bool bulk:{false,true})for(unsigned threads:{1u,2u,8u}){
             ScanOptions options{threads,10000};options.bulk_directory_reads=bulk;
             Scanner scanner;scanner.start(root,options);scanner.wait();const auto result=scanner.snapshot();
@@ -41,10 +59,13 @@ int main() {
             require(result.nodes[0].bytes==expected_bytes,"64-bit byte sum mismatch");require(result.nodes[0].files==5,"File count mismatch");
             require(result.nodes[0].folders==3,"Folder count mismatch");require(result.skipped_links==(linked?1u:0u),"Links must not be traversed");
             require(result.extensions.at(".txt").bytes==50,"Extension normalization mismatch");
+            const auto timed = std::find_if(result.nodes.begin(), result.nodes.end(), [](const auto& node) { return node.name == "a.TXT"; });
+            require(timed != result.nodes.end() && timed->modified_filetime == exact_time, "Native last-write precision must be retained by both readers");
             for(NodeId id=1;id<result.nodes.size();++id){require(result.nodes[id].parent<id,"Parent IDs must precede children");require(std::filesystem::exists(result.path(id)),"Unicode path reconstruction failed");}
             auto top=largest_files(result,1);require(top.size()==1&&result.nodes[top[0]].bytes==static_cast<std::uint64_t>(length.QuadPart),"Largest file mismatch");
             const auto json_path=fixture.base/L"report.json";write_json(result,json_path,10);std::ifstream input(json_path);auto json=nlohmann::json::parse(input);
             require(json["totalBytes"]==expected_bytes&&json["sizeKind"]=="logical","JSON totals mismatch");
+            require(json["maxNodes"]==10000,"JSON must report the effective node limit");
             require(json["children"].size()==result.nodes[0].children.size(),"JSON child count mismatch");
             const auto csv=fixture.base/L"report.csv";write_csv(result,csv);std::ifstream csv_file(csv,std::ios::binary);std::string text((std::istreambuf_iterator<char>(csv_file)),{});
             require(text.find("résumé.txt")!=std::string::npos,"CSV must preserve Unicode");
@@ -68,6 +89,10 @@ int main() {
         const auto valid_name=malformed/L"entry-\uFFFD.txt";
         write_file(valid_name,31);write_file(malformed/invalid_name,19);
         require(CreateDirectoryW((malformed/invalid_folder).c_str(),nullptr)!=0,"Cannot create malformed UTF-16 folder fixture");
+        rejected = false;
+        try { empty.start(malformed / invalid_folder); } catch (const std::exception&) { rejected = true; }
+        require(rejected && !empty.running() && empty.snapshot().state == ScanState::completed && empty.snapshot().root == root/L"Empty",
+                "An invalid root must preserve the last scan and leave the scanner usable");
         std::filesystem::create_directory(malformed/L"folder-\U0001F4BE");
         write_file(malformed/L"folder-\U0001F4BE"/L"valid.txt",7);
         for(bool bulk:{false,true})for(unsigned threads:{1u,8u}){
@@ -93,6 +118,30 @@ int main() {
         cancel.start(many,{4,10000});while(cancel.running())cancel.visit([](const ScanResult&r){
             std::uint64_t bytes=0;for(const auto&e:r.extensions)bytes+=e.second.bytes;require(bytes==r.nodes[0].bytes,"Progress snapshots must be internally consistent");
         });cancel.wait();require(cancel.snapshot().nodes[0].bytes==3123750,"Parallel scan totals mismatch");
+        require(cancel.wait_for(std::chrono::milliseconds(0)), "Timed wait must observe completion without polling");
+        const auto many_result = cancel.snapshot();
+        auto reference = many_result.nodes[0].children;
+        std::sort(reference.begin(), reference.end(), [&](NodeId a, NodeId b) { return many_result.nodes[a].bytes > many_result.nodes[b].bytes; });
+        const auto ranked = largest_files(many_result, 201);
+        require(ranked.size() == 201 && std::equal(ranked.begin(), ranked.end(), reference.begin()), "Ranking across the heap boundary must match a full sort");
+        auto ties = many_result;
+        for (auto& node : ties.nodes) node.bytes = 1;
+        const auto equal_sizes = largest_files(ties, 201);
+        for (std::size_t i = 0; i < equal_sizes.size(); ++i) require(equal_sizes[i] == i+1, "Equal sizes must retain the lowest node ids");
+        require(largest_files(ties, 0).empty(), "A zero limit must return an empty ranking");
+        Scanner failed;
+        fail_allocation_at = 2000 * sizeof(Node);
+        failed.start(many, {1, 10000});
+        failed.wait();
+        require(fail_allocation_at.exchange(0) == 0, "The injected allocation failure must occur");
+        const auto recovered = failed.snapshot();
+        require(recovered.state == ScanState::failed && recovered.issue_count > 0 && recovered.nodes.size() > 1,
+                "Allocation failure must keep the committed batch and publish a failed state");
+        require(recovered.nodes[0].children.size() + 1 == recovered.nodes.size(), "A partial tree must contain exactly its committed child ids");
+        for (auto child : recovered.nodes[0].children) require(child < recovered.nodes.size(), "A child must reference a retained node");
+        require(recovered.nodes[0].bytes == recovered.extensions.at(".dat").bytes &&
+                recovered.nodes[0].files == recovered.nodes.size()-1, "Counters must cover all and only retained files");
+        require(nlohmann::json::parse(summary_json(recovered))["state"] == "failed", "A failed scan must remain exportable");
         Scanner batch_limit;batch_limit.start(many,{8,1500});batch_limit.wait();const auto capped=batch_limit.snapshot();
         require(capped.state==ScanState::limited&&capped.nodes.size()==1500&&capped.nodes[0].files==1499,"Limits across directory buffers must retain the exact entry budget");
         require(capped.nodes[0].bytes==capped.extensions.at(".dat").bytes,"Limited batch totals must remain coherent");

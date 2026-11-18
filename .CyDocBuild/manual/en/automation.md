@@ -4,7 +4,7 @@ title: MCP, CLI and Python
 description: Run native scans from scripts or an assistant using CyToolsCore.
 section: Integration
 order: 3
-revision: 4
+revision: 5
 ---
 
 ## Ask about a file or folder {#assistant}
@@ -53,8 +53,10 @@ Open **MCP / SDK** in the application and copy the generated configuration into 
 CyToolsCore exposes `op_list_drives` and `op_scan_directory`. Operations start asynchronous jobs. Poll `cy_get_job` with the returned `jobId`, or cancel with `cy_cancel_job`. For the scan operation, use this parameter envelope:
 
 ```json
-{"parameters":{"path":"D:\\Projects","threads":2,"maxNodes":80000000,"limit":100}}
+{"parameters":{"path":"D:\\Projects","threads":2,"limit":100}}
 ```
+
+When you omit `maxNodes`, MCP fits the limit to the runtime's memory budget, up to 80 million entries. The summary's `maxNodes` field reports the effective limit. The runtime rejects an explicit limit that exceeds the budget before starting the scan.
 
 The target is inspected in place: it is not copied into task storage. The runtime account must already have permission to read the target directories. Reports are created inside the job's private output directory.
 

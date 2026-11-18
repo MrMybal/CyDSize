@@ -1,6 +1,7 @@
 """Real CyToolsCore jobs around the pinned AIChat provider layer; no paid test calls."""
 import json
 import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import sys
 import tempfile
@@ -9,12 +10,12 @@ import time
 import unittest
 from unittest.mock import patch
 
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(os.environ.get('CYDSIZE_TEST_ROOT', Path(__file__).resolve().parents[1]))
 sys.path.insert(0,str(ROOT/'app'))
 from cytools_core import CyToolError
 from assistant_bridge import run
-from assistant_service import Registry, ProbedAgent, AssistantRedactor
-from assistant_vendor.aichat.providers.base import Provider, ChatResult, Delta
+from assistant_service import Registry, ProbedAgent, AssistantRedactor, GENERATION_TIMEOUT
+from assistant_vendor.aichat.providers.base import Provider, ChatRequest, ChatResult, Delta
 
 
 class FixtureProvider(Provider):
@@ -59,6 +60,127 @@ class AssistantBridgeTests(unittest.TestCase):
         transmitted=json.loads(self.provider.requests[0].prompt.split('contents were read):\n',1)[1])
         self.assertEqual(transmitted,self.request['context'])
         self.assertIsNotNone(self.provider.requests[0].cancellation)
+
+    def test_burst_stream_coalesces_updates_and_retries_a_locked_status(self):
+        snapshot = self.base / 'status.json'
+        reply = 'é' * 2000
+        posted = threading.Event()
+        lock_errors = []
+        writes = []
+        replace = os.replace
+        reader = None
+
+        def stream(request, on_delta):
+            for char in reply:
+                on_delta(Delta.TEXT, char)
+            if not posted.wait(5):
+                raise RuntimeError('Stream update did not reach the UI')
+            return ChatResult(reply + '!', transport='fixture')
+
+        def replace_with_reader(source, destination):
+            nonlocal reader
+            if destination != snapshot:
+                return replace(source, destination)
+            data = json.loads(Path(source).read_text(encoding='utf-8'))
+            if data['state'] == 'Completed' and len(lock_errors) < 2:
+                if reader is None:
+                    reader = snapshot.open('rb')
+                try:
+                    return replace(source, destination)
+                except PermissionError as error:
+                    lock_errors.append(error.winerror)
+                    if len(lock_errors) == 2:
+                        reader.close()
+                    raise
+            replace(source, destination)
+            writes.append(data['state'])
+            if data['answer'] == reply:
+                posted.set()
+
+        try:
+            with patch.object(self.provider, 'chat', side_effect=stream), patch('os.replace', side_effect=replace_with_reader):
+                code, status = self.run_bridge()
+        finally:
+            if reader is not None:
+                reader.close()
+        self.assertEqual(code, 0, status)
+        self.assertEqual(status['answer'], reply + '!')
+        self.assertEqual(status['state'], 'Completed')
+        self.assertEqual(len(lock_errors), 2)
+        self.assertLess(len(writes), 10)
+
+    def test_http_generation_read_timeout_and_cancellation_before_first_byte(self):
+        with patch('assistant_service.credentials.resolve', return_value=None):
+            provider = Registry(self.base).get('ollama')
+        self.registry.providers['ollama'] = provider
+        with provider.client() as discovery:
+            self.assertEqual(discovery.timeout.read, 8)
+        request = ChatRequest(prompt='fixture', settings={'timeout_seconds': GENERATION_TIMEOUT})
+        with provider.client(request) as chat:
+            self.assertEqual(chat.timeout.read, GENERATION_TIMEOUT)
+            self.assertEqual(chat.timeout.connect, 3)
+
+        cancel = self.base / 'cancel'
+        closed = threading.Event()
+        class SilentProvider(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length']))
+                cancel.touch()
+                self.connection.settimeout(5)
+                try:
+                    if not self.rfile.read(1):
+                        closed.set()
+                except ConnectionResetError:
+                    closed.set()
+                except TimeoutError:
+                    pass
+
+        with ThreadingHTTPServer(('127.0.0.1', 0), SilentProvider) as server:
+            provider.settings['base_url'] = 'http://127.0.0.1:%d' % server.server_port
+            self.request.update(provider='ollama', model='fixture')
+            listener = threading.Thread(target=server.serve_forever)
+            listener.start()
+            try:
+                with patch.dict(os.environ, {'NO_PROXY': '127.0.0.1'}):
+                    code, status = self.run_bridge()
+                self.assertTrue(closed.wait(1), 'Cancellation must interrupt the pending HTTP read')
+            finally:
+                server.shutdown()
+                listener.join()
+        self.assertEqual(code, 0, status)
+        self.assertEqual(status['state'], 'Cancelled')
+
+    def test_final_status_replaces_a_snapshot_held_by_the_native_reader(self):
+        import ctypes
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                                       wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        kernel.CreateFileW.restype = wintypes.HANDLE
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        snapshot = self.base / 'status.json'
+        held = []
+
+        def stream(request, on_delta):
+            on_delta(Delta.TEXT, 'Partial')
+            deadline = time.monotonic() + 5
+            while not snapshot.exists() and time.monotonic() < deadline:
+                time.sleep(.01)
+            # Same read access and share flags as AssistantCore::read_status().
+            handle = kernel.CreateFileW(str(snapshot), 0x80000000, 7, None, 3, 0x80, None)
+            if handle == wintypes.HANDLE(-1).value:
+                raise ctypes.WinError(ctypes.get_last_error())
+            held.append(handle)
+            return ChatResult('Complete response')
+
+        try:
+            with patch.object(self.provider, 'chat', side_effect=stream):
+                code, status = self.run_bridge()
+            self.assertEqual(code, 0, status)
+            self.assertEqual(status['answer'], 'Complete response')
+        finally:
+            for handle in held:
+                kernel.CloseHandle(handle)
     def test_detection_never_sends_a_question(self):
         self.request['action']='detect'
         code,status=self.run_bridge()

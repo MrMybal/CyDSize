@@ -1,5 +1,7 @@
 #pragma once
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -29,6 +31,7 @@ struct Node {
     std::int64_t modified = 0;
     bool directory = false, reparse = false, inaccessible = false;
     std::vector<NodeId> children;
+    std::uint64_t modified_filetime = 0; // Last write time in Windows FILETIME ticks.
 };
 struct Issue { std::string path, message; std::uint32_t code = 0; };
 struct Extension { std::uint64_t bytes = 0, files = 0; };
@@ -48,6 +51,7 @@ struct ScanResult {
     unsigned worker_threads = 0;
     ScanState state = ScanState::idle;
     std::string current_path;
+    std::uint32_t max_nodes = 0; // Effective retention limit for this scan.
     bool partial() const { return state != ScanState::completed || issue_count != 0; }
     std::filesystem::path path(NodeId id) const;
 };
@@ -64,12 +68,16 @@ public:
     void start(const std::filesystem::path& root, ScanOptions options = {});
     void cancel() noexcept { cancel_.store(true); }
     void wait();
+    // Returns true when idle or finished, false when the timeout expires during a scan.
+    bool wait_for(std::chrono::milliseconds timeout) const;
     bool running() const noexcept { return running_.load(); }
     void visit(const std::function<void(const ScanResult&)>& callback) const;
     ScanResult snapshot() const;
 private:
     void run(ScanOptions options) noexcept;
+    ScanState enumerate(ScanOptions options, std::chrono::steady_clock::time_point began);
     mutable std::shared_mutex mutex_;
+    mutable std::condition_variable_any finished_;
     ScanResult result_;
     std::atomic_bool cancel_{false}, running_{false};
     std::thread worker_;
@@ -83,6 +91,8 @@ const char* state_name(ScanState state);
 std::vector<NodeId> largest_files(const ScanResult& result, std::size_t limit = 100);
 // Reports always explicitly describe logical sizes, partial scans and skipped links.
 void write_json(const ScanResult& result, const std::filesystem::path& output, std::size_t limit = 100);
+// Saves and returns the same serialized summary for callers with two destinations.
+std::string save_summary_json(const ScanResult& result, const std::filesystem::path& output, std::size_t limit = 100);
 void write_csv(const ScanResult& result, const std::filesystem::path& output);
 std::string summary_json(const ScanResult& result, std::size_t limit = 100);
 }

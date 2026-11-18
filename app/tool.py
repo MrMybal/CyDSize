@@ -9,9 +9,22 @@ from cydsize import Client, ScanError
 from cytools_core import Runtime, load_manifest, CyToolError
 from cytools_core.transports.cli import run_cli
 
+SCAN_BASE_BYTES = 64 * 1024**2
+BYTES_PER_NODE = 300
+DEFAULT_MAX_NODES = 80_000_000
+
 
 def create_runtime(data_dir, **options):
     runtime = Runtime(load_manifest(Path(__file__).with_name('CyTool.json')), data_dir, **options)
+    node_budget = (runtime.ledger.capacity.get('ramBytes', 0) - SCAN_BASE_BYTES) // BYTES_PER_NODE
+    default_max_nodes = max(1, min(DEFAULT_MAX_NODES, node_budget))
+
+    def node_limit(parameters):
+        return parameters.get('maxNodes', default_max_nodes)
+
+    def estimate_scan(parameters, _backend, _model):
+        return {'ramBytes': SCAN_BASE_BYTES + node_limit(parameters) * BYTES_PER_NODE,
+                'cpuThreads': parameters['threads']}
 
     def native_client():
         try:
@@ -35,7 +48,7 @@ def create_runtime(data_dir, **options):
 
         try:
             summary = native_client().scan(parameters['path'], threads=parameters['threads'],
-                max_nodes=parameters['maxNodes'], limit=parameters['limit'],
+                max_nodes=node_limit(parameters), limit=parameters['limit'],
                 json_output=report, csv_output=csv,
                 check_cancelled=context.cancellation.check, on_progress=progress)
         except (ScanError, ValueError, OSError) as error:
@@ -45,8 +58,7 @@ def create_runtime(data_dir, **options):
         return {'file': str(report), 'mimeType': 'application/json', 'csv': str(csv), 'summary': summary}
 
     runtime.register('list_drives', list_drives)
-    runtime.register('scan_directory', scan_directory,
-        estimate=lambda p, _backend, _model: {'ramBytes': 64 * 1024**2 + p['maxNodes'] * 300, 'cpuThreads': p['threads']})
+    runtime.register('scan_directory', scan_directory, estimate=estimate_scan)
     return runtime
 
 

@@ -5,6 +5,7 @@
 #include <cyui/Core.h>
 #include <algorithm>
 #include <ctime>
+#include <iterator>
 #include <unordered_set>
 #ifdef CYDSIZE_UI_PREVIEW
 #define TASK_TARGET(key) preview_target(key)
@@ -16,7 +17,6 @@ namespace {
 using namespace cydsize;
 const char* t(const char* key){thread_local std::array<std::string,64> values;thread_local unsigned index=0;auto&v=values[index++%values.size()];v=app_locale::message(key);return v.c_str();}
 std::string lower(std::string value){for(auto&c:value)if(c>='A'&&c<='Z')c+='a'-'A';return value;}
-bool inside(const std::string&path,const std::string&root){return path==root||(path.size()>root.size()&&path.compare(0,root.size(),root)==0&&path[root.size()]=='\\');}
 std::string date(std::int64_t milliseconds){
     if(!milliseconds)return "-";const auto time=static_cast<time_t>(milliseconds/1000);tm local{};localtime_s(&local,&time);char buffer[64];strftime(buffer,sizeof(buffer),"%Y-%m-%d %H:%M:%S",&local);return buffer;
 }
@@ -138,7 +138,7 @@ void Application::refresh_tasks(){
     trash_view_=std::move(next);trash_revision_=trash_view_.revision;tasks_by_path_.clear();node_tasks_.clear();
     for(std::size_t i=0;i<trash_view_.entries.size();++i){const auto&e=trash_view_.entries[i];const auto key=trash_path_key(from_utf8(e.original_path));
         if(trash_pending(e)||(e.in_bin&&e.recycled_at>=scan_started_at_))tasks_by_path_[key]=i;
-        if(scan_started_at_&&inside(key,scan_root_key_)&&(e.recycled_at>=scan_started_at_||e.restored_at>=scan_started_at_))scan_dirty_=true;
+        if(scan_started_at_&&trash_path_within(key,scan_root_key_)&&(e.recycled_at>=scan_started_at_||e.restored_at>=scan_started_at_))scan_dirty_=true;
     }
 }
 const TrashEntry* Application::task_for_node(const ScanResult&r,NodeId id){
@@ -166,26 +166,47 @@ void Application::select_node(NodeId id,bool context){
     if(io.KeyCtrl){if(selected_nodes_.count(id))selected_nodes_.erase(id);else selected_nodes_.insert(id);}
     else selected_nodes_={id};selection_anchor_=id;
 }
+bool Application::selection_visible(const ScanResult& r,NodeId id) const {
+    if(id>=r.nodes.size())return false;
+    if(page_==1)return std::find(r.top_files.begin(),r.top_files.end(),id)!=r.top_files.end();
+    if(page_!=0||filter_build_)return false;
+    if(!matching_.empty()&&(id>=matching_.size()||!matching_[id]))return false;
+    if(show_only_folders_&&!r.nodes[id].directory){
+        return show_map_&&map_scope_==navigation_.current&&std::find(map_ids_.begin(),map_ids_.end(),id)!=map_ids_.end();
+    }
+    if(folder_view_)return r.nodes[id].parent==navigation_.current;
+    const bool filtering=search_[0]||!type_filters_.empty();
+    for(auto node=id;node!=navigation_.current;){
+        node=r.nodes[node].parent;
+        if(node==no_node)return false;
+        if(node!=navigation_.current&&!filtering&&!expanded_.count(node))return false;
+    }
+    return true;
+}
 void Application::recycle_selection(const ScanResult&r){
-    std::vector<TrashRequest> requests;
+    std::unordered_set<NodeId> eligible;
     const bool root_allowed=r.root!=r.root.root_path();
     const explorer_model::Filter filter{page_==0?explorer_model::lowercase(search_.data()):std::string(),page_==0?type_filters_:std::unordered_set<std::string>()};
     for(auto id:selected_nodes_){
-        if(id>=r.nodes.size()||(!id&&!root_allowed)||r.nodes[id].reparse)continue;
+        if(!selection_visible(r,id)||(!id&&!root_allowed)||r.nodes[id].reparse)continue;
         if(filter.active()&&r.nodes[id].directory)continue;
         if(filter.active()&&!filter.matches(r.nodes[id]))continue;
         const auto* task=task_for_node(r,id);if(task&&(trash_pending(*task)||task->in_bin))continue;
+        eligible.insert(id);
+    }
+    if(eligible.empty()){cyui::notify(t(filter.active()?"Select files to recycle while a filter is active.":"No recyclable selected items"),cyui::Tone::info);return;}
+    std::vector<TrashRequest> requests;
+    for(auto id:eligible){
         bool covered=false;
         for(auto parent=r.nodes[id].parent;parent!=no_node;parent=r.nodes[parent].parent)
-            if(!filter.active()&&selected_nodes_.count(parent)&&(parent||root_allowed)){covered=true;break;}
-        if(!covered)requests.push_back({r.path(id),r.nodes[id].bytes,r.nodes[id].modified});
+            if(eligible.count(parent)){covered=true;break;}
+        if(!covered){const auto& node=r.nodes[id];requests.push_back({r.path(id),node.bytes,node.modified,node.directory?0:node.modified_filetime});}
     }
-    if(requests.empty()){cyui::notify(t(filter.active()?"Select files to recycle while a filter is active.":"No recyclable selected items"),cyui::Tone::info);return;}
-    pending_recycles_.insert(pending_recycles_.end(),requests.begin(),requests.end());
+    pending_recycles_.insert(pending_recycles_.end(),std::make_move_iterator(requests.begin()),std::make_move_iterator(requests.end()));
 }
 void Application::cancel_selection(const ScanResult&r){
     std::unordered_set<std::string> ids;
-    for(auto id:selected_nodes_)if(const auto*task=task_for_node(r,id);task&&trash_pending(*task))ids.insert(task->id);
+    for(auto id:selected_nodes_)if(selection_visible(r,id))if(const auto*task=task_for_node(r,id);task&&trash_pending(*task))ids.insert(task->id);
     pending_cancels_.insert(pending_cancels_.end(),ids.begin(),ids.end());
 }
 void Application::selection_bar(const ScanResult&r){
@@ -216,7 +237,7 @@ void Application::item_actions(const ScanResult&r,NodeId id){
     ImGui::Separator();
     if(ImGui::MenuItem(t("Move selection to Recycle Bin"),t("Delete"),false,trash_view_.ready&&trash_view_.storage_error.empty()))recycle_selection(r);
     std::unordered_set<std::string> cancellable,restorable;
-    for(auto selected:selected_nodes_)if(const auto*task=task_for_node(r,selected)){
+    for(auto selected:selected_nodes_)if(selection_visible(r,selected))if(const auto*task=task_for_node(r,selected)){
         if(trash_pending(*task))cancellable.insert(task->id);else if(task->in_bin)restorable.insert(task->id);
     }
     if(ImGui::MenuItem(t("Cancel pending tasks"),nullptr,false,!cancellable.empty()))pending_cancels_.insert(pending_cancels_.end(),cancellable.begin(),cancellable.end());

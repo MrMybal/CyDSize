@@ -57,6 +57,26 @@ struct Navigation {
         return open(result, id, false);
     }
 };
+
+// Visit in display order. The visitor returns the stable child list to expand,
+// or nullptr to skip a branch. Only the ancestors of the current row are kept.
+template<class Visitor>
+void visit_tree(cydsize::NodeId root, Visitor visit) {
+    using Iterator = std::vector<cydsize::NodeId>::const_iterator;
+    struct Branch { Iterator next, end; };
+    std::vector<Branch> ancestors;
+    auto id = root;
+    for (;;) {
+        const auto* children = visit(id, static_cast<unsigned>(ancestors.size()));
+        if (children && !children->empty())
+            ancestors.push_back({children->cbegin(), children->cend()});
+        while (!ancestors.empty() && ancestors.back().next == ancestors.back().end)
+            ancestors.pop_back();
+        if (ancestors.empty()) return;
+        id = *ancestors.back().next++;
+    }
+}
+
 inline double share(const cydsize::ScanResult& result, cydsize::NodeId id, cydsize::NodeId folder) {
     return id < result.nodes.size() && folder < result.nodes.size() && result.nodes[folder].bytes ? double(result.nodes[id].bytes) / result.nodes[folder].bytes : 0;
 }

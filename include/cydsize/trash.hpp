@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <functional>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -18,6 +19,8 @@ struct TrashRequest {
     std::uint64_t bytes = 0;
     // Optional scan timestamp: reject files replaced/modified since the scan.
     std::int64_t expected_modified = 0;
+    // For files only. The exact Windows last-write time also requires a file of the supplied size.
+    std::uint64_t expected_filetime = 0;
 };
 struct TrashEntry {
     std::string id, original_path, recycled_path, recycled_pidl, restored_path, error;
@@ -26,6 +29,7 @@ struct TrashEntry {
     TrashState state = TrashState::queued;
     TrashAction action = TrashAction::recycle;
     bool in_bin = false, cancel_requested = false, directory = false, identity_recorded = false;
+    std::uint64_t expected_filetime = 0;
 };
 struct TrashSnapshot {
     std::vector<TrashEntry> entries;
@@ -53,20 +57,22 @@ public:
     std::uint64_t revision() const;
 private:
     void run() noexcept;
-    void changed(const TrashEntry& entry);
+    void changed(std::size_t index);
     mutable std::mutex mutex_;
     std::condition_variable condition_;
     std::filesystem::path directory_;
     unsigned grace_seconds_;
     TrashSnapshot model_;
     std::deque<TrashEntry> events_;
-    std::string active_id_;
+    std::set<std::size_t> queued_;
     std::uint64_t next_order_ = 0;
     std::atomic_bool stopping_{false}, active_cancel_{false};
     std::thread worker_;
 };
 std::int64_t trash_now_ms();
 std::string trash_path_key(const std::filesystem::path& path);
+// Both arguments are normalized keys returned by trash_path_key.
+bool trash_path_within(const std::string& child, const std::string& parent);
 const char* trash_state_name(TrashState state);
 bool trash_pending(const TrashEntry& entry);
 }

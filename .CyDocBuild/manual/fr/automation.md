@@ -4,7 +4,7 @@ title: MCP, CLI et Python
 description: Lancez des analyses natives depuis un script ou un assistant avec CyToolsCore.
 section: Intégration
 order: 3
-sourceRevision: 4
+sourceRevision: 5
 ---
 
 ## Poser une question sur un fichier ou dossier {#assistant}
@@ -53,8 +53,10 @@ Ouvrez **MCP / SDK** dans l’application et copiez la configuration produite da
 CyToolsCore expose `op_list_drives` et `op_scan_directory`. Les opérations démarrent des tâches asynchrones. Consultez `cy_get_job` avec le `jobId` reçu ou annulez avec `cy_cancel_job`. Pour analyser un dossier, utilisez cette enveloppe de paramètres :
 
 ```json
-{"parameters":{"path":"D:\\Projets","threads":2,"maxNodes":80000000,"limit":100}}
+{"parameters":{"path":"D:\\Projets","threads":2,"limit":100}}
 ```
+
+Si vous omettez `maxNodes`, le MCP adapte la limite au budget de mémoire du runtime, jusqu’à 80 millions d’entrées. Le champ `maxNodes` du résumé indique la limite appliquée. Une limite explicite qui dépasse le budget est refusée avant le démarrage.
 
 La cible est inspectée sur place : elle n’est pas copiée dans le stockage des tâches. Le compte exécutant le runtime doit déjà être autorisé à lire les dossiers visés. Les rapports sont créés dans le dossier de sortie privé de la tâche.
 

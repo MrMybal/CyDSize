@@ -4,7 +4,7 @@ title: C++ SDK reference
 description: Embed the scanner, inspect live results and export reports.
 section: API
 order: 4
-revision: 3
+revision: 4
 ---
 
 ## Link the library {#link}
@@ -29,8 +29,9 @@ options.threads = 2;
 options.max_nodes = 80000000;
 scanner.start(L"D:\\Projects", options);
 scanner.wait();
-auto result = scanner.snapshot();
-cydsize::write_json(result, L"report.json");
+scanner.visit([](const cydsize::ScanResult& result) {
+    cydsize::write_json(result, L"report.json");
+});
 ```
 
 `start(root, options)` validates the target and starts asynchronous enumeration. It throws for invalid options, a missing target, a file target or a reparse-point root. Call `cancel()` to request cancellation and `wait()` to join the worker. Destruction cancels and waits automatically. `running()` can be polled.
@@ -61,6 +62,8 @@ cydsize::write_json(result, L"report.json");
 The default report list limit is 100. The in-progress `top_files` member is a min-heap, not an ordered list; use `largest_files` instead. Output functions overwrite their destination and throw if writing fails. See [Understanding sizes](doc:sizes) for counting semantics.
 
 ## Recycle Bin queue {#recycle-api}
+
+When scheduling a scanned file, pass `Node::modified_filetime` as `TrashRequest::expected_filetime` together with its exact `bytes`. The queue checks the size and the Windows modification time in 100 ns units before recycling. Leave this field at zero for directories. Recompile C++ consumers with the headers and static library from the same build.
 
 Include `<cydsize/trash.hpp>` and link the same `CyDSize::Core` target. `TrashQueue(state_directory, grace_seconds = 10)` starts its own COM worker and loads its append-only history in the background. `snapshot()` returns states, paths, dates, errors and the queue's `ready`, `paused` and `storage_error` values. `revision()` lets clients avoid copying unchanged snapshots.
 

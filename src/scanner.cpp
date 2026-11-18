@@ -72,9 +72,32 @@ std::string extension(const std::string& name) {
     for (char& c : ext) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
     return ext;
 }
-std::int64_t unix_time(FILETIME time) {
+std::uint64_t filetime_ticks(FILETIME time) {
     ULARGE_INTEGER v{}; v.HighPart = time.dwHighDateTime; v.LowPart = time.dwLowDateTime;
-    return static_cast<std::int64_t>(v.QuadPart / 10'000'000ULL) - 11'644'473'600LL;
+    return v.QuadPart;
+}
+bool larger_file(const ScanResult& result, NodeId a, NodeId b) {
+    const auto left = result.nodes[a].bytes, right = result.nodes[b].bytes;
+    return left != right ? left > right : a < b;
+}
+void retain_largest(const ScanResult& result, std::vector<NodeId>& heap, std::size_t limit, NodeId id) {
+    auto better = [&](NodeId a, NodeId b) { return larger_file(result, a, b); };
+    if (heap.size() < limit) {
+        heap.push_back(id);
+        std::push_heap(heap.begin(), heap.end(), better);
+    } else if (better(id, heap.front())) {
+        std::pop_heap(heap.begin(), heap.end(), better);
+        heap.back() = id;
+        std::push_heap(heap.begin(), heap.end(), better);
+    }
+}
+template<class T>
+void reserve_batch(std::vector<T>& values, std::size_t count, std::size_t limit) {
+    const auto needed = values.size() + count;
+    if (needed > values.capacity()) {
+        const auto growth = values.capacity() + values.capacity() / 2;
+        values.reserve(std::min(limit, std::max(needed, growth)));
+    }
 }
 }
 std::string utf8(const std::filesystem::path& path) { return path.u8string(); }
@@ -89,6 +112,10 @@ std::filesystem::path ScanResult::path(NodeId id) const {
 }
 Scanner::~Scanner() { cancel(); wait(); }
 void Scanner::wait() { if (worker_.joinable()) worker_.join(); }
+bool Scanner::wait_for(std::chrono::milliseconds timeout) const {
+    std::shared_lock lock(mutex_);
+    return finished_.wait_for(lock, timeout, [&] { return !running(); });
+}
 void Scanner::visit(const std::function<void(const ScanResult&)>& callback) const {
     std::shared_lock lock(mutex_); callback(result_);
 }
@@ -102,16 +129,50 @@ void Scanner::start(const std::filesystem::path& root, ScanOptions options) {
     if (attr == INVALID_FILE_ATTRIBUTES) throw std::runtime_error(win_error(GetLastError()));
     if (!(attr & FILE_ATTRIBUTE_DIRECTORY)) throw std::invalid_argument("Choose a directory or a drive");
     if (attr & FILE_ATTRIBUTE_REPARSE_POINT) throw std::invalid_argument("The scan root cannot be a symbolic link or junction");
+    ScanResult initial;
+    Node node;
+    if (!encode_name(absolute.native(), node.name)) throw std::runtime_error(win_error(GetLastError()));
+    node.directory = true;
+    initial.root = std::move(absolute);
+    initial.nodes.push_back(std::move(node));
+    initial.top_files.reserve(std::min<std::size_t>(200, options.max_nodes - 1));
+    initial.state = ScanState::running;
+    initial.max_nodes = options.max_nodes;
     wait();
-    { std::unique_lock lock(mutex_);
-      result_ = {}; result_.root = absolute; result_.state = ScanState::running;
-      Node node; node.name = utf8(absolute); node.directory = true; result_.nodes.push_back(std::move(node)); }
-    cancel_ = false; running_ = true;
+    {
+        std::unique_lock lock(mutex_);
+        result_ = std::move(initial);
+        cancel_ = false;
+        running_ = true;
+    }
     try { worker_ = std::thread([this, options] { run(options); }); }
-    catch (...) { running_ = false; std::unique_lock lock(mutex_); result_.state = ScanState::failed; throw; }
+    catch (...) {
+        std::unique_lock lock(mutex_);
+        running_ = false;
+        result_.state = ScanState::failed;
+        finished_.notify_all();
+        throw;
+    }
 }
 void Scanner::run(ScanOptions options) noexcept {
     const auto began = std::chrono::steady_clock::now();
+    auto state = ScanState::failed;
+    try { state = enumerate(options, began); }
+    catch (...) {
+        std::unique_lock lock(mutex_);
+        ++result_.issue_count;
+    }
+    {
+        std::unique_lock lock(mutex_);
+        result_.elapsed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+        result_.state = result_.nodes[0].inaccessible && result_.nodes.size() == 1 ? ScanState::failed : state;
+        result_.current_path.clear();
+        ++result_.revision;
+        running_ = false;
+    }
+    finished_.notify_all();
+}
+ScanState Scanner::enumerate(ScanOptions options, std::chrono::steady_clock::time_point began) {
     struct Task { NodeId id; std::filesystem::path path; };
     std::deque<Task> queue;
     std::mutex queue_mutex;
@@ -132,32 +193,50 @@ void Scanner::run(ScanOptions options) noexcept {
             discovered.clear();
             {
                 std::unique_lock lock(mutex_);
-                std::uint64_t bytes = 0, files = 0, folders = 0;
-                for (auto& node : batch) {
-                    if (result_.nodes.size() >= options.max_nodes) { limited = true; cancel_ = true; break; }
+                const auto count = std::min(batch.size(), options.max_nodes - result_.nodes.size());
+                if (count < batch.size()) { limited = true; cancel_ = true; }
+                // Node and child publication cannot allocate after these reservations.
+                reserve_batch(result_.nodes, count, options.max_nodes);
+                auto& children = result_.nodes[task.id].children;
+                reserve_batch(children, count, options.max_nodes);
+                // A later extension insertion or task path allocation can fail. Publish
+                // ancestor totals for every node already committed while still locked.
+                struct BatchTotals {
+                    ScanResult& result;
+                    NodeId parent;
+                    std::uint64_t bytes = 0, files = 0, folders = 0;
+                    ~BatchTotals() {
+                        for (auto id = parent; id != no_node; id = result.nodes[id].parent) {
+                            auto& node = result.nodes[id];
+                            node.bytes += bytes;
+                            node.files += files;
+                            node.folders += folders;
+                        }
+                        ++result.revision;
+                    }
+                } totals{result_, task.id};
+                for (std::size_t index = 0; index < count; ++index) {
+                    auto& node = batch[index];
                     const auto id = static_cast<NodeId>(result_.nodes.size());
                     node.parent = task.id;
                     if (node.reparse) ++result_.skipped_links;
-                    else if (node.directory) { ++folders; discovered.push_back({id, task.path / from_utf8(node.name)}); }
-                    else { ++files; bytes += node.bytes;
-                           auto& ext = result_.extensions[extension(node.name)]; ext.bytes += node.bytes; ++ext.files; }
-                    result_.nodes[task.id].children.push_back(id);
+                    else if (node.directory) {
+                        discovered.push_back({id, task.path / from_utf8(node.name)});
+                        ++totals.folders;
+                    } else {
+                        auto& ext = result_.extensions[extension(node.name)];
+                        ext.bytes += node.bytes;
+                        ++ext.files;
+                        ++totals.files;
+                        totals.bytes += node.bytes;
+                    }
                     result_.nodes.push_back(std::move(node));
+                    children.push_back(id);
                     if (!result_.nodes[id].directory && !result_.nodes[id].reparse) {
-                        auto compare = [&](NodeId a, NodeId b) { return result_.nodes[a].bytes > result_.nodes[b].bytes; };
-                        auto& heap = result_.top_files;
-                        if (heap.size() < 200) { heap.push_back(id); std::push_heap(heap.begin(), heap.end(), compare); }
-                        else if (result_.nodes[id].bytes > result_.nodes[heap.front()].bytes) {
-                            std::pop_heap(heap.begin(), heap.end(), compare); heap.back() = id;
-                            std::push_heap(heap.begin(), heap.end(), compare);
-                        }
+                        retain_largest(result_, result_.top_files, 200, id);
                     }
                 }
-                for (auto id = task.id; id != no_node; id = result_.nodes[id].parent) {
-                    result_.nodes[id].bytes += bytes; result_.nodes[id].files += files; result_.nodes[id].folders += folders;
-                }
                 result_.elapsed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
-                ++result_.revision;
             }
             if (!discovered.empty()) {
                 std::lock_guard lock(queue_mutex);
@@ -166,7 +245,7 @@ void Scanner::run(ScanOptions options) noexcept {
             }
             batch.clear();
         };
-        auto accept=[&](std::wstring_view name,DWORD attributes,std::int64_t timestamp,std::uint64_t size){
+        auto accept=[&](std::wstring_view name,DWORD attributes,std::uint64_t timestamp,std::uint64_t size){
             if(name==L"."||name==L"..")return;
             Node node;
             if (!encode_name(name, node.name)) {
@@ -175,7 +254,8 @@ void Scanner::run(ScanOptions options) noexcept {
             }
             node.directory = (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
             node.reparse = (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
-            node.modified = timestamp;
+            node.modified_filetime = timestamp;
+            node.modified = static_cast<std::int64_t>(timestamp / 10'000'000ULL) - 11'644'473'600LL;
             if (!node.directory && !node.reparse) node.bytes = size;
             batch.push_back(std::move(node));
             if (batch.size() == 1024) flush();
@@ -198,7 +278,7 @@ void Scanner::run(ScanOptions options) noexcept {
                         if(offset>64*1024-header){issue(task.id,task.path,ERROR_INVALID_DATA);break;}
                         const auto* item=reinterpret_cast<const FILE_FULL_DIR_INFO*>(static_cast<const unsigned char*>(buffer)+offset);
                         if(!item->FileNameLength||item->FileNameLength%sizeof(wchar_t)||item->FileNameLength>64*1024-offset-header){issue(task.id,task.path,ERROR_INVALID_DATA);break;}
-                        accept({item->FileName,item->FileNameLength/sizeof(wchar_t)},item->FileAttributes,item->LastWriteTime.QuadPart/10000000LL-11644473600LL,static_cast<std::uint64_t>(item->EndOfFile.QuadPart));
+                        accept({item->FileName,item->FileNameLength/sizeof(wchar_t)},item->FileAttributes,static_cast<std::uint64_t>(item->LastWriteTime.QuadPart),static_cast<std::uint64_t>(item->EndOfFile.QuadPart));
                         if(cancel_||!item->NextEntryOffset)break;
                         if(item->NextEntryOffset<header+item->FileNameLength||item->NextEntryOffset%8||item->NextEntryOffset>64*1024-offset){issue(task.id,task.path,ERROR_INVALID_DATA);break;}
                         offset+=item->NextEntryOffset;
@@ -217,52 +297,69 @@ void Scanner::run(ScanOptions options) noexcept {
         struct FindGuard{HANDLE h;~FindGuard(){FindClose(h);}}guard{handle};
         do {
             if(cancel_)break;
-            accept(data.cFileName,data.dwFileAttributes,unix_time(data.ftLastWriteTime),(std::uint64_t(data.nFileSizeHigh)<<32)|data.nFileSizeLow);
+            accept(data.cFileName,data.dwFileAttributes,filetime_ticks(data.ftLastWriteTime),(std::uint64_t(data.nFileSizeHigh)<<32)|data.nFileSizeLow);
         } while (FindNextFileW(handle, &data));
         const DWORD last_error = GetLastError();
         flush();
         if (!cancel_ && last_error != ERROR_NO_MORE_FILES) issue(task.id, task.path, last_error);
     };
-    auto work = [&] {
+    auto stop_workers = [&] {
+        {
+            std::lock_guard lock(queue_mutex);
+            failed = true;
+            cancel_ = true;
+        }
+        condition.notify_all();
+    };
+    auto work = [&](Task& task) {
         alignas(8) std::array<unsigned char,64*1024> buffer;
         std::vector<Node> batch;batch.reserve(1024);std::vector<Task> discovered;
         std::chrono::steady_clock::time_point progress_at{};
         for (;;) {
-            Task task;
             {
                 std::unique_lock lock(queue_mutex);
                 condition.wait(lock, [&] { return cancel_ || !queue.empty() || active == 0; });
                 if (cancel_ || queue.empty()) return;
                 task = std::move(queue.back()); queue.pop_back(); ++active;
             }
-            try { scan_directory(task,batch,discovered,buffer.data(),progress_at); }
-            catch (const std::exception& e) {
-                failed = true; cancel_ = true;
-                std::unique_lock lock(mutex_); ++result_.issue_count;
-                if (result_.issues.size() < 2000) result_.issues.push_back({utf8(task.path), e.what(), 0});
-            }
-            catch (...) { failed = true; cancel_ = true; }
+            scan_directory(task,batch,discovered,buffer.data(),progress_at);
             { std::lock_guard lock(queue_mutex); --active; }
             condition.notify_all();
         }
     };
+    if(options.automatic_threads)options.threads=automatic_workers(result_.root);
+    {std::unique_lock lock(mutex_);result_.worker_threads=options.threads;}
+    queue.push_back({0, result_.root});
+    std::vector<std::thread> workers;
+    workers.reserve(options.threads);
     try {
-        if(options.automatic_threads)options.threads=automatic_workers(result_.root);
-        {std::unique_lock lock(mutex_);result_.worker_threads=options.threads;}
-        queue.push_back({0, result_.root});
-        std::vector<std::thread> workers;
-        // Guarantee joining even if a later thread cannot be created.
-        struct JoinGuard { std::vector<std::thread>& workers; ~JoinGuard() { for (auto& t : workers) if (t.joinable()) t.join(); } } guard{workers};
-        for (unsigned i = 0; i < options.threads; ++i) workers.emplace_back(work);
-    } catch (...) { failed = true; }
-    {
+        for (unsigned i = 0; i < options.threads; ++i) workers.emplace_back([&] {
+            Task task{};
+            try { work(task); }
+            catch (const std::exception& error) {
+                stop_workers();
+                std::unique_lock lock(mutex_);
+                ++result_.issue_count;
+                try {
+                    if (result_.issues.size() < 2000)
+                        result_.issues.push_back({display_path(task.path), error.what(), 0});
+                } catch (const std::bad_alloc&) {
+                    // The failed state and issue count remain available without a diagnostic allocation.
+                }
+            }
+            catch (...) {
+                stop_workers();
+                std::unique_lock lock(mutex_);
+                ++result_.issue_count;
+            }
+        });
+    } catch (...) {
+        stop_workers();
         std::unique_lock lock(mutex_);
-        result_.elapsed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
-        result_.state = failed ? ScanState::failed : limited ? ScanState::limited : cancel_ ? ScanState::cancelled : ScanState::completed;
-        if (result_.nodes[0].inaccessible && result_.nodes.size() == 1) result_.state = ScanState::failed;
-        result_.current_path.clear(); ++result_.revision;
+        ++result_.issue_count;
     }
-    running_ = false;
+    for (auto& worker : workers) worker.join();
+    return failed ? ScanState::failed : limited ? ScanState::limited : cancel_ ? ScanState::cancelled : ScanState::completed;
 }
 std::vector<Drive> drives() {
     wchar_t names[1024]{}; GetLogicalDriveStringsW(1024, names);
@@ -292,12 +389,15 @@ const char* state_name(ScanState state) {
 }
 std::vector<NodeId> largest_files(const ScanResult& result, std::size_t limit) {
     std::vector<NodeId> ids;
-    if (limit <= 200) ids = result.top_files;
-    else for (NodeId id = 1; id < result.nodes.size(); ++id)
-        if (!result.nodes[id].directory && !result.nodes[id].reparse) ids.push_back(id);
-    auto compare = [&](NodeId a, NodeId b) { return result.nodes[a].bytes != result.nodes[b].bytes ? result.nodes[a].bytes > result.nodes[b].bytes : a < b; };
-    if (ids.size() > limit) { std::partial_sort(ids.begin(), ids.begin() + limit, ids.end(), compare); ids.resize(limit); }
-    else std::sort(ids.begin(), ids.end(), compare);
+    if (!limit) return ids;
+    if (limit <= 200) {
+        ids = result.top_files;
+    } else {
+        for (NodeId id = 1; id < result.nodes.size(); ++id)
+            if (!result.nodes[id].directory && !result.nodes[id].reparse) retain_largest(result, ids, limit, id);
+    }
+    std::sort(ids.begin(), ids.end(), [&](NodeId a, NodeId b) { return larger_file(result, a, b); });
+    if (ids.size() > limit) ids.resize(limit);
     return ids;
 }
 }

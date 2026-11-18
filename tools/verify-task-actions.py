@@ -1,5 +1,6 @@
 """Click the real task UI in its existing hidden renderer, using disposable inputs only."""
 from pathlib import Path
+import argparse
 import json
 import subprocess
 import uuid
@@ -17,14 +18,36 @@ def latest(base):
         row=json.loads(line);result[row['id']]=row
     return list(result.values())
 def click(target,button=0):return {'target':target,'button':button}
-def capture(base,name,steps,language='fr'):
+def capture(base,name,steps,language='fr',*,page=6,scan=None):
     script=base/'clicks.json';script.write_text(json.dumps(steps),encoding='utf-8')
-    invoke([renderer,'--capture',output/(name+'.png'),'--history-dir',base/'history','--page','6',
-            '--lang',language,'--capture-input',script])
+    args=[renderer,'--capture',output/(name+'.png'),'--history-dir',base/'history','--page',page,
+          '--lang',language,'--capture-input',script]
+    if scan is not None:
+        args.extend(['--scan',scan])
+    invoke(args)
     diagnostic=json.loads((base/'history/capture-diagnostics.json').read_text(encoding='utf-8'))
     assert diagnostic['inputSteps']==len(steps),diagnostic
     (output/(name+'.json')).write_text(json.dumps(diagnostic,ensure_ascii=False,indent=2),encoding='utf-8')
     return diagnostic
+
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--selection-only',action='store_true',help='Check selection targets without using the Windows Recycle Bin.')
+options=parser.parse_args()
+base=ROOT/'artifacts'/('task-ui-'+uuid.uuid4().hex)
+folder=base/'input'
+folder.mkdir(parents=True)
+selected=folder/'selected.txt'
+other=folder/'other.txt'
+selected.write_text('selected file',encoding='utf-8')
+other.write_text('keep this file',encoding='utf-8')
+result=capture(base,'largest-ctrl-selection',[{'target':'largest:'+str(selected),'ctrl':True,'inspectRecycle':True}],
+               page=1,scan=folder)
+assert result['selectedCount']==1 and result['recycleTargets']==[str(selected)],result
+assert result['tasks']==[] and latest(base)==[],result
+assert selected.read_text(encoding='utf-8')=='selected file' and other.read_text(encoding='utf-8')=='keep this file'
+print('PASS: Ctrl+click in Largest files prepares only the selected file, with zero tasks submitted.')
+if options.selection_only:
+    raise SystemExit(0)
 
 for case in ('context','paused-cancel','batch','empty-selection','retry'):
     base=ROOT/'artifacts'/('task-ui-'+uuid.uuid4().hex)

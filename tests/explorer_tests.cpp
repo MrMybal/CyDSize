@@ -45,7 +45,21 @@ int main() {
         require(multiple.mask[3]&&multiple.mask[4]&&multiple.mask[7]&&!multiple.mask[6],"Multiple extensions are OR, including extensionless files");
         require(explorer_model::extension("PHOTO.PNG")==".png"&&explorer_model::extension(".gitignore")=="(none)"&&explorer_model::extension("trailing.")=="(none)","Extension keys match scanner normalization");
         explorer_model::Filter reset;require(!reset.active()&&reset.matches(result.nodes[6]),"Reset restores unfiltered files");
-        std::cout<<"PASS: folder navigation, back/root/rescan, local percentages, incremental filters, combined names/types, ancestors and no-extension files\n";
+        NodeId parent = 0;
+        for (unsigned level = 1; level <= 80; ++level) parent = add(parent,"nested",true,1);
+        const auto deep_file = add(parent,"wanted.txt",false,1);
+        const auto sibling = add(0,"wanted.txt",false,2);
+        explorer_model::FilterIndex deep_filter(result.nodes.size(),{"wanted",{}});
+        deep_filter.step(result,result.nodes.size());
+        std::vector<std::pair<NodeId,unsigned>> hits;
+        explorer_model::visit_tree(0, [&](NodeId id, unsigned depth) -> const std::vector<NodeId>* {
+            if (!deep_filter.mask[id]) return nullptr;
+            if (!result.nodes[id].directory) hits.emplace_back(id,depth);
+            return &result.nodes[id].children;
+        });
+        require(hits == std::vector<std::pair<NodeId,unsigned>>{{deep_file,81},{sibling,1}},
+                "Filtered tree must visit deep results and resume at the next sibling");
+        std::cout<<"PASS: folder navigation, percentages, filters and deep tree traversal\n";
         return 0;
     } catch(const std::exception& error) {std::cerr<<"FAIL: "<<error.what()<<'\n';return 1;}
 }

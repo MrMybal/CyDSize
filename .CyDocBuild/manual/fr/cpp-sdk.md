@@ -4,7 +4,7 @@ title: Référence du SDK C++
 description: Intégrez le moteur, suivez les résultats et exportez les rapports.
 section: API
 order: 4
-sourceRevision: 3
+sourceRevision: 4
 ---
 
 ## Lier la bibliothèque {#link}
@@ -29,8 +29,9 @@ options.threads = 2;
 options.max_nodes = 80000000;
 scanner.start(L"D:\\Projets", options);
 scanner.wait();
-auto result = scanner.snapshot();
-cydsize::write_json(result, L"rapport.json");
+scanner.visit([](const cydsize::ScanResult& result) {
+    cydsize::write_json(result, L"rapport.json");
+});
 ```
 
 `start(root, options)` valide la cible et démarre le parcours asynchrone. Cette méthode lève une exception pour des options incorrectes, une cible absente, un fichier ou une racine qui est un point de réanalyse. `cancel()` demande l’annulation et `wait()` attend la fin du thread. La destruction annule et attend automatiquement. `running()` permet de consulter l’activité.
@@ -61,6 +62,8 @@ cydsize::write_json(result, L"rapport.json");
 Les listes des rapports sont limitées par défaut à 100 entrées. Pendant l’analyse, `top_files` est un tas minimal, pas une liste triée ; utilisez `largest_files`. Les fonctions d’export remplacent leur destination et lèvent une exception en cas d’erreur d’écriture. Consultez [Comprendre les tailles](doc:sizes) pour les règles de comptage.
 
 ## File de corbeille {#recycle-api}
+
+Pour programmer le recyclage d’un fichier analysé, transmettez `Node::modified_filetime` dans `TrashRequest::expected_filetime` avec sa taille exacte `bytes`. La file vérifie la taille et la date Windows en unités de 100 ns avant le recyclage. Laissez ce champ à zéro pour les dossiers. Recompilez les applications C++ avec les en-têtes et la bibliothèque statique provenant de la même compilation.
 
 Incluez `<cydsize/trash.hpp>` et liez la même cible `CyDSize::Core`. `TrashQueue(state_directory, grace_seconds = 10)` démarre son propre thread COM et charge son journal en arrière-plan. `snapshot()` retourne les états, chemins, dates, erreurs et les indicateurs `ready`, `paused` et `storage_error`. `revision()` permet d’éviter de recopier un résultat inchangé.
 

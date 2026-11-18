@@ -29,20 +29,44 @@ def run(request_file, registry_factory=Registry):
     kernel.OpenProcess.restype = wintypes.HANDLE
     kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.ReplaceFileW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR,
+                                    wintypes.DWORD, wintypes.LPVOID, wintypes.LPVOID]
+    kernel.ReplaceFileW.restype = wintypes.BOOL
     parent = kernel.OpenProcess(0x100000, False, request['parentPid'])
-    lock = threading.Lock()
     state = {'state': 'Connecting', 'answer': '', 'error': ''}
     redactor = AssistantRedactor()
+    chunks = []
+    chunks_lock = threading.Lock()
 
     def cancelled():
         return (folder / 'cancel').exists() or not parent or kernel.WaitForSingleObject(parent, 0) == 0
 
     def report(**values):
-        with lock:
-            state.update(values)
-            temporary = folder / 'status.tmp'
-            temporary.write_text(json.dumps(redactor.clean(state), ensure_ascii=False), encoding='utf-8')
-            os.replace(temporary, folder / 'status.json')
+        state.update(values)
+        temporary = folder / 'status.tmp'
+        destination = folder / 'status.json'
+        temporary.write_text(json.dumps(redactor.clean(state), ensure_ascii=False), encoding='utf-8')
+        deadline = time.monotonic() + .5
+        while True:
+            try:
+                os.replace(temporary, destination)
+                return
+            except OSError as error:
+                if getattr(error, 'winerror', None) not in (5, 32, 33):
+                    raise
+                # MoveFileEx (os.replace) can fail even with FILE_SHARE_DELETE.
+                # ReplaceFileW preserves that reader's open snapshot on NTFS.
+                if kernel.ReplaceFileW(str(destination), str(temporary), None, 0, None, None):
+                    return
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(.025)
+
+    def take_chunks():
+        with chunks_lock:
+            text = ''.join(chunks)
+            chunks.clear()
+            return text
 
     try:
         temporary = Path(tempfile.mkdtemp(prefix='core-', dir=folder)).resolve()
@@ -58,17 +82,16 @@ def run(request_file, registry_factory=Registry):
                     result = registry.detect(context.cancellation)
                     context.cancellation.check()
                     return {'providers': result}
-                chunks = []
                 length = 0
                 def delta(channel, text):
                     nonlocal length
                     context.cancellation.check()
                     if channel == Delta.TEXT and text:
-                        length += len(text)
-                        if length > 500000:
-                            raise RuntimeError('Assistant answer exceeded the display limit')
-                        chunks.append(text)
-                        report(state='Running', answer=''.join(chunks))
+                        with chunks_lock:
+                            length += len(text)
+                            if length > 500000:
+                                raise RuntimeError('Assistant answer exceeded the display limit')
+                            chunks.append(text)
                 return {'result': registry.chat(parameters, context, delta)}
 
             runtime.register('assistant', handle)
@@ -88,8 +111,12 @@ def run(request_file, registry_factory=Registry):
                     if cancelled() or time.monotonic() > deadline:
                         if not stopping:
                             client.call('CancelJob', jobId=job['jobId'])
+                            if request['action'] == 'send':
+                                provider = registry.providers.get(request.get('provider'))
+                                if provider:
+                                    provider.cancel()
                             stopping = True
-                        report(state='Cancelling')
+                            report(state='Cancelling')
                     job = client.call('GetJob', jobId=job['jobId'])
                     status = job['state']
                     if status in ('Completed', 'Failed', 'Cancelled'):
@@ -97,7 +124,8 @@ def run(request_file, registry_factory=Registry):
                             report(state='Cancelled', answer='')
                             return 0
                         if status == 'Failed':
-                            report(state='Failed', error=str(job.get('error', {}).get('message', 'Assistant request failed')))
+                            report(state='Failed', answer=state['answer'] + take_chunks(),
+                                   error=str(job.get('error', {}).get('message', 'Assistant request failed')))
                             return 1
                         outputs = job.get('outputs', {})
                         if request['action'] == 'detect':
@@ -107,6 +135,10 @@ def run(request_file, registry_factory=Registry):
                             report(state='Completed', answer=result['text'], nativeId=result.get('nativeId', ''),
                                    model=result.get('model', ''), transport=result.get('transport', ''))
                         return 0
+                    if not stopping:
+                        text = take_chunks()
+                        if text:
+                            report(state='Running', answer=state['answer'] + text)
                     time.sleep(.1)
             finally:
                 registry.close()

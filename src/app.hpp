@@ -27,7 +27,7 @@ public:
     void set_theme(const std::string& theme);
     void set_language(const std::string& locale);
     void set_logo(ImTextureID texture) { logo_ = texture; }
-    void set_explorer_mode(bool folders) { folder_view_ = folders; rows_dirty_ = true; }
+    void set_explorer_mode(bool folders);
     void set_type_filters(const std::string& types);
     void set_percentage_base(int value) { percentage_base_=std::clamp(value,0,2);sorted_.clear();rows_dirty_=true;map_scope_=cydsize::no_node; }
     void load_assistant_context(const std::filesystem::path& path);
@@ -42,7 +42,7 @@ public:
 #endif
     void set_initial_folder(const std::filesystem::path& path) { initial_folder_ = path; }
     void set_panels(bool map, bool details) { show_map_ = map; show_details_ = details; }
-    void set_page(int page) { page_ = page >= 0 && page <= 6 ? page : 0; }
+    void set_page(int page);
 private:
     void sidebar();
     void toolbar();
@@ -60,6 +60,7 @@ private:
     void tasks();
     void selection_bar(const cydsize::ScanResult& result);
     void select_node(cydsize::NodeId id, bool context_menu = false);
+    bool selection_visible(const cydsize::ScanResult& result, cydsize::NodeId id) const;
     void recycle_selection(const cydsize::ScanResult& result);
     void cancel_selection(const cydsize::ScanResult& result);
     void item_actions(const cydsize::ScanResult& result, cydsize::NodeId id);
@@ -146,7 +147,7 @@ private:
     std::uint64_t trash_revision_ = UINT64_MAX;
     std::unordered_map<std::string, std::size_t> tasks_by_path_;
     std::unordered_map<cydsize::NodeId, std::size_t> node_tasks_;
-    std::unordered_set<cydsize::NodeId> selected_nodes_{0};
+    std::unordered_set<cydsize::NodeId> selected_nodes_;
     cydsize::NodeId selection_anchor_ = cydsize::no_node;
     std::vector<cydsize::NodeId> largest_order_;
     std::vector<cydsize::TrashRequest> pending_recycles_;

@@ -3,14 +3,16 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(os.environ.get('CYDSIZE_TEST_ROOT', Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(ROOT / 'sdk/python'))
 sys.path.insert(0, str(ROOT / 'app'))
-from cydsize import Client
+from cydsize import Client, ScanError
 from tool import create_runtime
 from cytools_core import CyToolError
 from mcp import ClientSession, StdioServerParameters
@@ -48,11 +50,82 @@ class IntegrationTests(unittest.TestCase):
             self.client.scan(self.input, threads=0)
         self.assertTrue(any(d['path'].endswith('\\') for d in self.client.drives()))
 
+    def test_overlapping_exports_preserve_the_destination(self):
+        report = self.base / 'report.json'
+        with self.assertRaises(ScanError):
+            self.client.scan(self.input, json_output=report, csv_output=report)
+        self.assertFalse(report.exists())
+        report.write_bytes(b'original report')
+        alias = self.base / 'other.csv'
+        os.link(report, alias)
+        with self.assertRaises(ScanError):
+            self.client.scan(self.input, json_output=report, csv_output=alias)
+        self.assertEqual(report.read_bytes(), b'original report')
+
+    def test_unrepresentable_root_returns_utf8_json_error(self):
+        root = self.base / ('folder-' + chr(0xD800))
+        root.mkdir()
+        failed = subprocess.run([self.client.executable, 'scan', root], capture_output=True, timeout=5)
+        self.assertEqual(failed.returncode, 1)
+        self.assertTrue(json.loads(failed.stderr.decode('utf-8'))['error'])
+
     def test_sdk_cancellation_stops_owned_process(self):
         def cancelled():
             raise InterruptedError('Test cancellation')
         with self.assertRaises(InterruptedError):
             self.client.scan(self.input, check_cancelled=cancelled)
+
+    def test_sdk_delivers_live_progress_while_draining_stdout(self):
+        acknowledgement = self.base / 'progress-received'
+        # The child cannot finish until the callback acknowledges its progress.
+        script = """
+import json, pathlib, sys, time
+sys.stdout.write(' ' * 131072)
+sys.stdout.flush()
+print(json.dumps({'files': 3, 'bytes': 41}), file=sys.stderr, flush=True)
+deadline = time.monotonic() + 5
+while not pathlib.Path(sys.argv[1]).exists():
+    if time.monotonic() >= deadline: sys.exit(1)
+    time.sleep(.01)
+print('{}')
+"""
+        popen = subprocess.Popen
+        def start_child(_args, **options):
+            return popen([sys.executable, '-c', script, str(acknowledgement)], **options)
+        updates = []
+        def received(value):
+            updates.append(value)
+            acknowledgement.touch()
+        with patch('cydsize.subprocess.Popen', side_effect=start_child):
+            self.assertEqual(self.client.scan(self.input, on_progress=received), {})
+        self.assertEqual(updates, [{'files': 3, 'bytes': 41}])
+
+    def test_mcp_uses_the_same_node_limit_for_reservation_scan_and_report(self):
+        capacity = {'ramBytes': 16 * 1024**3, 'cpuThreads': 4}
+        parameters = {'path': str(self.input)}
+        with create_runtime(self.base / 'budget', capacity=capacity) as runtime:
+            default = runtime.can_run('scan_directory', parameters)
+            self.assertTrue(default['canRun'], default)
+            estimate = default['estimate']['ramBytes']
+            self.assertLessEqual(estimate, capacity['ramBytes'])
+            self.assertEqual(runtime.can_run('scan_directory', {**parameters, 'maxNodes': 80_000_000})['status'],
+                             'InsufficientRAM')
+            actor = runtime.authenticate(runtime.create_client('budget', ['filesystemExternal'])['token'])
+            session = runtime.create_session(actor)['sessionId']
+            for supplied in ({}, {'maxNodes': 1}):
+                job = runtime.submit(actor, session, 'scan_directory', {**parameters, **supplied})
+                job = runtime.wait(actor, job['jobId'])
+                self.assertEqual(job['state'], 'Completed', job)
+                outputs = job['outputs']
+                summary = outputs['summary']
+                self.assertEqual(summary, json.loads(Path(outputs['file']).read_text('utf-8')))
+                self.assertEqual(64 * 1024**2 + 300 * summary['maxNodes'], job['resourceEstimate']['ramBytes'])
+                if supplied:
+                    self.assertEqual(summary['maxNodes'], 1)
+                    self.assertEqual(summary['state'], 'limited')
+                else:
+                    self.assertEqual(job['resourceEstimate']['ramBytes'], estimate)
+                    self.assertEqual(summary['totalBytes'], 4133)
 
     def test_runtime_output_validation_and_isolation(self):
         with create_runtime(self.base / 'runtime') as runtime:

@@ -26,16 +26,18 @@ json summary(const ScanResult& r, std::size_t limit) {
     json value = {{"schemaVersion", 1}, {"application", "CyDSize"}, {"version", "0.2.10"},
         {"root", utf8(r.root)}, {"state", state_name(r.state)}, {"partial", r.partial()},
         {"sizeKind", "logical"}, {"hardLinks", "counted_per_entry"}, {"reparsePoints", "skipped"},
-        {"elapsedSeconds", r.elapsed_seconds}, {"workerThreads",r.worker_threads}, {"nodeCount", r.nodes.size()},
+        {"elapsedSeconds", r.elapsed_seconds}, {"workerThreads",r.worker_threads}, {"nodeCount", r.nodes.size()}, {"maxNodes", r.max_nodes},
         {"skippedLinks", r.skipped_links}, {"errorCount", r.issue_count},
         {"totalBytes", r.nodes.empty() ? 0 : r.nodes[0].bytes},
         {"fileCount", r.nodes.empty() ? 0 : r.nodes[0].files},
         {"folderCount", r.nodes.empty() ? 0 : r.nodes[0].folders},
         {"children", json::array()}, {"largestFiles", json::array()}, {"extensions", json::array()}, {"errors", json::array()}};
     if (!r.nodes.empty()) {
-        auto ids = r.nodes[0].children;
-        std::sort(ids.begin(), ids.end(), [&](auto a, auto b) { return r.nodes[a].bytes > r.nodes[b].bytes; });
-        if (ids.size() > limit) ids.resize(limit);
+        const auto& children = r.nodes[0].children;
+        std::vector<NodeId> ids(std::min(children.size(), limit));
+        std::partial_sort_copy(children.begin(), children.end(), ids.begin(), ids.end(), [&](NodeId a, NodeId b) {
+            return r.nodes[a].bytes != r.nodes[b].bytes ? r.nodes[a].bytes > r.nodes[b].bytes : a < b;
+        });
         for (auto id : ids) value["children"].push_back(entry(r, id));
     }
     for (auto id : largest_files(r, limit)) value["largestFiles"].push_back(entry(r, id));
@@ -50,10 +52,15 @@ json summary(const ScanResult& r, std::size_t limit) {
 }
 std::string summary_json(const ScanResult& result, std::size_t limit) { return summary(result, limit).dump(2, ' ', false, json::error_handler_t::replace); }
 void write_json(const ScanResult& result, const std::filesystem::path& output, std::size_t limit) {
+    save_summary_json(result, output, limit);
+}
+std::string save_summary_json(const ScanResult& result, const std::filesystem::path& output, std::size_t limit) {
+    auto text = summary_json(result, limit);
     std::ofstream file(output, std::ios::binary | std::ios::trunc);
     if (!file) throw std::runtime_error("Cannot open JSON export");
-    file << summary_json(result, limit) << '\n';
+    file << text << '\n';
     file.flush(); if (!file) throw std::runtime_error("Cannot finish JSON export");
+    return text;
 }
 void write_csv(const ScanResult& r, const std::filesystem::path& output) {
     std::ofstream file(output, std::ios::binary | std::ios::trunc);

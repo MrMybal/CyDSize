@@ -218,13 +218,22 @@ void Application::set_language(const std::string& locale) {
     const auto title = "CyDSize - " + tr(assistant_window_?"Ask AI":"Disk space analyzer");
     SetWindowTextW(window_, from_utf8(title).c_str());
 }
+void Application::set_page(int page) {
+    page=page>=0&&page<=6?page:0;
+    if(page_==page)return;
+    page_=page;selected_nodes_.clear();selection_anchor_=no_node;
+}
+void Application::set_explorer_mode(bool folders) {
+    if(folder_view_==folders)return;
+    folder_view_=folders;rows_dirty_=true;selected_nodes_.clear();selection_anchor_=no_node;
+}
 void Application::scan(const std::filesystem::path& path) {
     try {
         auto options=scan_options_;options.automatic_threads=automatic_scan_threads_;
         scanner_.start(path, options); was_running_ = true; selected_ = navigation_.current = 0; search_[0] = 0;
         navigation_.reset(); filter_build_.reset(); pending_folder_=no_node; matching_.clear();matching_bytes_.clear();
         sorted_.clear(); expanded_.clear(); expanded_.insert(0); rows_dirty_=true; map_scope_=row_scope_=no_node; cache_revision_ = UINT64_MAX; page_ = 0;
-        selected_nodes_={0};selection_anchor_=no_node;node_tasks_.clear();scan_dirty_=false;scan_started_at_=trash_now_ms();scan_root_key_=trash_path_key(std::filesystem::absolute(path));trash_revision_=UINT64_MAX;
+        selected_nodes_.clear();selection_anchor_=no_node;flat_rows_.clear();largest_order_.clear();node_tasks_.clear();scan_dirty_=false;scan_started_at_=trash_now_ms();scan_root_key_=trash_path_key(std::filesystem::absolute(path));trash_revision_=UINT64_MAX;
         strcpy_s(path_.data(), path_.size(), utf8(std::filesystem::absolute(path).lexically_normal()).c_str());
     } catch (const std::exception& e) { cyui::notify(translated(e.what()), cyui::Tone::error); }
 }
@@ -353,14 +362,14 @@ void Application::sidebar() {
     cyui::space(24); ImGui::SetCursorPosX(cyui::dp(20)); cyui::overline(translated("WORKSPACE"));
     struct Nav { const char* icon; const char* title; };
     const Nav nav[] = {{cyui::icon::folder,"Disk explorer"},{cyui::icon::document,"Largest files"},{cyui::icon::tiles,"File types"},{cyui::icon::warning,"Scan issues"}};
-    for (int i = 0; i < 4; ++i) if (cyui::sidebarItem(nav[i].icon, trLabel(nav[i].title).c_str(), page_ == i)) page_ = i;
+    for (int i = 0; i < 4; ++i) if (cyui::sidebarItem(nav[i].icon, trLabel(nav[i].title).c_str(), page_ == i)) set_page(i);
     const auto pending_count=std::count_if(trash_view_.entries.begin(),trash_view_.entries.end(),[](const auto&e){return trash_pending(e);});
     const auto pending_label=pending_count?std::to_string(pending_count):std::string();
-    if(cyui::sidebarItem(cyui::icon::trash,trLabel("Tasks & Recycle Bin").c_str(),page_==6,pending_count?pending_label.c_str():nullptr))page_=6;
+    if(cyui::sidebarItem(cyui::icon::trash,trLabel("Tasks & Recycle Bin").c_str(),page_==6,pending_count?pending_label.c_str():nullptr))set_page(6);
     cyui::space(std::max(cyui::dp(20), ImGui::GetContentRegionAvail().y - cyui::dp(245)));
     cyui::space(18); ImGui::SetCursorPosX(cyui::dp(20)); cyui::overline(translated("APPLICATION"));
-    if (cyui::sidebarItem(cyui::icon::settings, trLabel("Options").c_str(), page_ == 4)) page_ = 4;
-    if (cyui::sidebarItem(cyui::icon::code, trLabel("MCP / SDK").c_str(), page_ == 5)) page_ = 5;
+    if (cyui::sidebarItem(cyui::icon::settings, trLabel("Options").c_str(), page_ == 4)) set_page(4);
+    if (cyui::sidebarItem(cyui::icon::code, trLabel("MCP / SDK").c_str(), page_ == 5)) set_page(5);
     if (cyui::sidebarItem(cyui::icon::help, trLabel("Documentation").c_str(), false)) help();
     cyui::space(8); ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("v0.2.10  /  %s", translated("Portable / local"));
 }
@@ -413,7 +422,7 @@ void Application::statistics(const ScanResult& r) {
     if (r.issue_count) {
         ImGui::SameLine();
         const auto label = std::to_string(r.issue_count) + " " + tr("Scan errors") + "###status_issues";
-        if (cyui::ghostButton(label.c_str())) page_ = 3;
+        if (cyui::ghostButton(label.c_str())) set_page(3);
         cyui::tooltip(translated("Partial results: some folders could not be read."));
     }
     if (r.state == ScanState::running) {
@@ -522,7 +531,7 @@ void Application::explorer(const ScanResult& r) {
     const float folders_width = ImGui::GetFrameHeight() + ImGui::CalcTextSize(translated("Folders only")).x + cyui::dp(24);
     const float filter_width = std::max(cyui::dp(100), ImGui::GetContentRegionAvail().x - folders_width - selection_width);
     if (cyui::searchField("##search", search_.data(), static_cast<int>(search_.size()), translated("Search names..."), filter_width)) { cache_time_ = -1; refresh_cache(r); }
-    ImGui::SameLine(); ImGui::Checkbox(trLabel("Folders only").c_str(), &show_only_folders_);
+    ImGui::SameLine(); if(ImGui::Checkbox(trLabel("Folders only").c_str(), &show_only_folders_)){selected_nodes_.clear();selection_anchor_=no_node;}
     ImGui::SameLine();if(!filter_build_)selection_bar(r);
     if(!type_filters_.empty()){
         std::string types;std::vector<std::string> ordered(type_filters_.begin(),type_filters_.end());std::sort(ordered.begin(),ordered.end());
@@ -563,18 +572,19 @@ void Application::explorer(const ScanResult& r) {
         }
         if(rows_dirty_ || row_scope_!=navigation_.current || row_folder_filter_!=show_only_folders_ || row_folder_view_!=folder_view_){
             flat_rows_.clear();expanded_.insert(navigation_.current);
-            std::function<void(NodeId,unsigned)> flatten=[&](NodeId id,unsigned depth){
-                if(depth>80)return;
-                const auto& node=r.nodes[id];
-                if(show_only_folders_&&!node.directory)return;
-                if(!matching_.empty()&&(id>=matching_.size()||!matching_[id]))return;
-                flat_rows_.emplace_back(id,depth);
-                if(node.directory&&!node.reparse&&(expanded_.count(id)||!cached_search_.empty()||!cached_types_.empty()))
-                    for(auto child:sorted(r,id))flatten(child,depth+1);
-            };
             if(folder_view_){
                 for(auto id:sorted(r,navigation_.current))if((!show_only_folders_||r.nodes[id].directory)&&(matching_.empty()||(id<matching_.size()&&matching_[id])))flat_rows_.emplace_back(id,0);
-            }else flatten(navigation_.current,0);
+            }else{
+                const bool filtering = !cached_search_.empty() || !cached_types_.empty();
+                explorer_model::visit_tree(navigation_.current, [&](NodeId id, unsigned depth) -> const std::vector<NodeId>* {
+                    const auto& node = r.nodes[id];
+                    if (show_only_folders_ && !node.directory) return nullptr;
+                    if (!matching_.empty() && (id >= matching_.size() || !matching_[id])) return nullptr;
+                    flat_rows_.emplace_back(id, depth);
+                    if (node.directory && !node.reparse && (filtering || expanded_.count(id))) return &sorted(r,id);
+                    return nullptr;
+                });
+            }
             rows_dirty_=false;row_scope_=navigation_.current;row_folder_filter_=show_only_folders_;row_folder_view_=folder_view_;
         }
         ImGuiListClipper clip;clip.Begin(static_cast<int>(flat_rows_.size()));
@@ -596,7 +606,7 @@ void Application::explorer(const ScanResult& r) {
     if (details_width) { ImGui::SameLine(0, cyui::dp(10)); ImGui::BeginChild("details", {0, 0}); details(r); ImGui::EndChild(); }
 }
 void Application::tree_row(const ScanResult& r, NodeId id, unsigned depth) {
-    if (depth > 80 || id >= r.nodes.size()) return;
+    if (id >= r.nodes.size()) return;
     const auto& n = r.nodes[id];
     if (show_only_folders_ && !n.directory) return;
     if (!matching_.empty() && (id >= matching_.size() || !matching_[id])) return;
@@ -606,7 +616,8 @@ void Application::tree_row(const ScanResult& r, NodeId id, unsigned depth) {
     if (folder_view_ || !n.directory || n.reparse || n.children.empty()) flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
     if (selected_nodes_.count(id)) flags |= ImGuiTreeNodeFlags_Selected;
     ImGui::SetNextItemOpen(expanded_.count(id)!=0 || !cached_search_.empty() || !cached_types_.empty());
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX()+depth*ImGui::GetTreeNodeToLabelSpacing());
+    const float max_indent = std::max(0.f, ImGui::GetContentRegionAvail().x - cyui::dp(110));
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::min(depth * ImGui::GetTreeNodeToLabelSpacing(), max_indent));
     const auto name = !folder_view_ && depth == 0 ? utf8(r.path(id)) : n.name;
     const auto label = std::string("      ")+name+"###row";
     const auto row_origin=ImGui::GetCursorScreenPos();
@@ -726,9 +737,9 @@ void Application::details(const ScanResult& r) {
     ImGui::PushTextWrapPos(0); cyui::textFaint("%s",translated("Sizes are logical bytes. Compression, sparse files and hard links can differ from physical disk usage.")); ImGui::PopTextWrapPos();
 }
 void Application::largest(const ScanResult& r) {
+    largest_order_=largest_files(r,200);
+    const auto& ids=largest_order_;
     cyui::textDim("%s",translated("The 200 largest files in this scan")); ImGui::SameLine(); selection_bar(r);
-    auto ids = largest_files(r,200);
-    largest_order_=ids;
     if (ids.empty()) { cyui::emptyState(translated("No files yet"),translated("Start a scan to find your largest files.")); return; }
     if (ImGui::BeginTable("largest",4,ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH,{0,0})) {
         ImGui::TableSetupColumn(translated("Name"),ImGuiTableColumnFlags_WidthStretch,2);
@@ -742,8 +753,11 @@ void Application::largest(const ScanResult& r) {
             cyui::ScopedID unique(static_cast<int>(id));
             ImGui::TableNextRow(0,ImGui::GetFrameHeight()); ImGui::TableNextColumn();
             if (ImGui::Selectable(node.name.c_str(),selected_nodes_.count(id)!=0,ImGuiSelectableFlags_SpanAllColumns|ImGuiSelectableFlags_AllowDoubleClick)) {
-                select_node(id); if (ImGui::IsMouseDoubleClicked(0)) { pending_folder_=node.parent;page_=0; }
+                select_node(id); if (ImGui::IsMouseDoubleClicked(0)) { pending_folder_=node.parent;set_page(0); }
             }
+#ifdef CYDSIZE_UI_PREVIEW
+            preview_target(("largest:"+utf8(r.path(id))).c_str());
+#endif
             if (ImGui::BeginPopupContextItem()) {
                 select_node(id,true);item_actions(r,id);ImGui::EndPopup();
             }
@@ -758,7 +772,7 @@ void Application::extensions(const ScanResult& r) {
     const float controls=cyui::buttonWidth(translated("Reset filters"))+cyui::buttonWidth(translated("Show files"))+cyui::dp(24);
     cyui::searchField("##type-search",type_search_.data(),static_cast<int>(type_search_.size()),translated("Search file types..."),std::max(cyui::dp(100),ImGui::GetContentRegionAvail().x-controls));
     ImGui::SameLine();if(cyui::button(trLabel("Reset filters").c_str()))reset_filters();
-    ImGui::SameLine();if(cyui::button(trLabel("Show files").c_str())){pending_folder_=0;page_=0;show_only_folders_=false;search_[0]=0;}
+    ImGui::SameLine();if(cyui::button(trLabel("Show files").c_str())){pending_folder_=0;set_page(0);show_only_folders_=false;search_[0]=0;}
     cyui::textFaint("%s",translated("Double-click a type to show its files. Check several types to combine them."));
     if(!type_filters_.empty())cyui::textDim("%s: %zu",translated("Selected file types"),type_filters_.size());
     std::vector<std::pair<std::string,Extension>> rows;
@@ -781,7 +795,7 @@ void Application::extensions(const ScanResult& r) {
             const auto label=row.first=="(none)"?tr("No extension"):row.first;
             if(ImGui::Selectable(label.c_str(),checked,ImGuiSelectableFlags_AllowDoubleClick)){
                 if(ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)){
-                    type_filters_.insert(row.first);show_only_folders_=false;search_[0]=0;pending_folder_=0;page_=0;
+                    type_filters_.insert(row.first);show_only_folders_=false;search_[0]=0;pending_folder_=0;set_page(0);
                 }else{if(checked)type_filters_.erase(row.first);else type_filters_.insert(row.first);}
             }
             ImGui::TableNextColumn();ImGui::TextUnformatted(format_bytes(row.second.bytes).c_str());ImGui::TableNextColumn();cyui::textDim("%s",number(row.second.files).c_str());
@@ -928,8 +942,13 @@ void Application::load_configuration() {
 void Application::preview_target(const char* key){const auto a=ImGui::GetItemRectMin(),b=ImGui::GetItemRectMax();preview_targets_[key]={(a.x+b.x)*.5f,(a.y+b.y)*.5f};}
 void Application::preview_input(){
     if(preview_step_>=preview_steps_.size())return;
+    const auto& step=preview_steps_[preview_step_];
+    if(step.value("ctrl",false)){
+        if(preview_phase_==2)ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl,true);
+        if(preview_phase_==6)ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl,false);
+    }
     if(preview_phase_>=6){if(++preview_phase_>=18){preview_phase_=0;++preview_step_;}return;}
-    const auto& step=preview_steps_[preview_step_];const auto found=preview_targets_.find(step.at("target").get<std::string>());
+    const auto found=preview_targets_.find(step.at("target").get<std::string>());
     if(found==preview_targets_.end())return;
     auto& io=ImGui::GetIO();io.AddMousePosEvent(found->second.x,found->second.y);
     if(preview_phase_==3)io.AddMouseButtonEvent(step.value("button",0),true);
@@ -952,6 +971,14 @@ nlohmann::json Application::preview_diagnostics() {
     value["minTextContrast"]=text_contrast;value["minMapContrast"]=map_contrast;value["minSemanticContrast"]=semantic_contrast;
     scanner_.visit([&](const auto& result){
         if(result.nodes.empty())return;
+        if(!preview_steps_.empty()&&preview_steps_.back().value("inspectRecycle",false)){
+            value["selectedCount"]=selected_nodes_.size();
+            value["recycleTargets"]=nlohmann::json::array();
+            // Inspect the real action at capture completion. Never submit the requests.
+            recycle_selection(result);
+            for(const auto& request:pending_recycles_)value["recycleTargets"].push_back(cydsize::utf8(request.path));
+            pending_recycles_.clear();
+        }
         value["scanSeconds"]=result.elapsed_seconds;value["scanThreads"]=result.worker_threads;value["scanFiles"]=result.nodes[0].files;value["scanFolders"]=result.nodes[0].folders;value["scanBytes"]=result.nodes[0].bytes;
         value["denominator"]=shown_bytes(result,percentage_base_==2?0:navigation_.current);
         value["folder"]=cydsize::utf8(result.path(navigation_.current));value["filtered"]=filtered_sizes();value["rows"]=nlohmann::json::array();

@@ -4,6 +4,7 @@
 #include <wincred.h>
 #include <objbase.h>
 #include <fstream>
+#include <memory>
 #include <stdexcept>
 #include <set>
 
@@ -130,14 +131,25 @@ void AssistantCore::start(const std::string& prompt,const nlohmann::json& contex
 }
 void AssistantCore::cancel(){if(process_&&!cancelling_){std::ofstream signal(work_/L"cancel");cancelling_=true;state="Cancelling";}}
 void AssistantCore::read_status(){
-    try{const auto path=work_/L"status.json";std::error_code ignored;
-        if(std::filesystem::file_size(path,ignored)<=4*1024*1024){std::ifstream stream(path);if(stream){auto result=nlohmann::json::parse(stream);
-            if(!result.is_object())throw std::runtime_error("Invalid assistant provider data");
-            state=text_field(result,"state",state,256);answer=text_field(result,"answer",{},2*1024*1024);
-            // Keep inventory diagnostics on subsequent polls of the same final status.
-            if(!inventory_loaded_)error=text_field(result,"error");
-            if(result.contains("providers")&&!inventory_loaded_)adopt_inventory(result["providers"]);}}
-    }catch(const nlohmann::json::parse_error&){/* Keep the last complete response if a read races a replacement. */}
+    try {
+        // Allow delete sharing and release the snapshot before parsing it.
+        const auto handle=CreateFileW((work_/L"status.json").c_str(),GENERIC_READ,
+            FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(handle==INVALID_HANDLE_VALUE)return;
+        std::unique_ptr<void,decltype(&CloseHandle)> file(handle,CloseHandle);
+        LARGE_INTEGER size{};
+        if(!GetFileSizeEx(file.get(),&size)||size.QuadPart<=0||size.QuadPart>4*1024*1024)return;
+        std::string data(static_cast<std::size_t>(size.QuadPart),'\0');
+        DWORD read=0;
+        if(!ReadFile(file.get(),data.data(),static_cast<DWORD>(data.size()),&read,nullptr)||read!=data.size())return;
+        file.reset();
+        const auto result=nlohmann::json::parse(data);
+        if(!result.is_object())throw std::runtime_error("Invalid assistant provider data");
+        state=text_field(result,"state",state,256);answer=text_field(result,"answer",{},2*1024*1024);
+        // Keep inventory diagnostics on subsequent polls of the same final status.
+        if(!inventory_loaded_)error=text_field(result,"error");
+        if(result.contains("providers")&&!inventory_loaded_)adopt_inventory(result["providers"]);
+    }catch(const nlohmann::json::parse_error&){/* Keep the last complete response. */}
     catch(const std::exception& failure){error=failure.what();}
 }
 void AssistantCore::poll(){

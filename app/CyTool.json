@@ -40,7 +40,7 @@
         "properties": {
           "path":{"type":"string","minLength":1,"description":"Absolute existing directory or drive path; inspected in place without copying.","x-cy-kind":"String"},
           "threads":{"type":"integer","minimum":1,"maximum":8,"default":2},
-          "maxNodes":{"type":"integer","minimum":1,"maximum":100000000,"default":80000000},
+          "maxNodes":{"type":"integer","minimum":1,"maximum":100000000,"description":"Maximum retained entries. When omitted, the runtime fits the limit to its RAM budget, up to 80000000. The summary reports the effective maxNodes."},
           "limit":{"type":"integer","minimum":1,"maximum":100000,"default":100,"description":"Maximum number of entries in each JSON summary list; CSV always includes the full retained tree."}
         },
         "required":["path"],
