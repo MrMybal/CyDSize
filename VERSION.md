@@ -15,7 +15,8 @@ No packaged release is published on GitHub yet; the repository contains the sour
 - Distinct folder/file icons, contrasting bar/map labels and share colors for every selected item.
 - Remembered percentage basis: filtered contents (default), whole folder or entire scan, with an explicit denominator.
 - Windows Properties in item context menus and on Alt+Enter.
-- Ask AI automatically detects the pinned CyAIChat providers, reuses native client accounts and environment API keys, lists real models and remembers the visible provider/model choice. CyToolsCore runs locally, with no server URL/token setup. Missing connections open the provider list with item context preserved.
+- CyDSize integrates native provider discovery, streaming chat and shared automation through CyMCPSDK.
+- The chat and connected MCP or CLI clients can control the active scan, navigation, settings and Recycle Bin. File-changing actions require confirmation in CyDSize.
 - Tree/folder views with double-click navigation, previous-folder history and folder-relative percentages.
 - Searchable file types with checkboxes, combined extension filters, explorer navigation and filter reset.
 - Per-user CyDSize get context-menu entry for Windows folders and drives, with install/remove controls.

@@ -34,7 +34,9 @@ Choisissez un lecteur ou un dossier dans la barre du haut puis lancez l’analys
 
 Passez entre **Arborescence** et **Vue dossier** au-dessus de la liste. Double-cliquez sur un dossier pour y entrer, puis utilisez **Retour**, la flèche du parent ou le bouton d’accueil. **Base des pourcentages** propose le contenu filtré (par défaut), le dossier complet ou l’analyse complète, avec le dénominateur visible. Dans **Types de fichiers**, recherchez les extensions et cochez plusieurs types ; double-cliquez sur un type ou choisissez **Voir les fichiers** pour filtrer l’explorateur. **Réinitialiser les filtres** rétablit tous les types et efface la recherche de noms.
 
-Les dossiers et fichiers utilisent des icônes distinctes. Chaque élément sélectionné reçoit l’accent de sélection dans sa barre de part ; les pourcentages apparaissent à côté du remplissage et les textes de la carte s’adaptent au fond. Le clic droit ouvre les **Propriétés Windows** (Alt+Entrée) ou **Demander à l’IA** dans une fenêtre séparée. Les questions incluent les chemins exacts et les métadonnées de l’analyse. Comme dans CyAIChat, les fournisseurs installés et leurs connexions sont détectés automatiquement ; choisissez un fournisseur/modèle puis posez la question. CyToolsCore gère la tâche localement. Si aucun fournisseur n’est prêt, **MCP / SDK** affiche leur liste en conservant le contexte. Aucune URL ni aucun jeton de serveur Core n’est requis. Cette fonction utilise le Python/Core fourni ; consultez le [guide de l’assistant](Documentation/Documentation.html#/fr/automation/assistant).
+La barre latérale et les menus contextuels ouvrent **Demander à l’IA** dans CyDSize. Avec un modèle compatible avec les appels d’outils, l’assistant peut lancer des analyses, consulter les métadonnées, modifier les filtres et les options, et gérer la file de corbeille. Vous confirmez la mise à la corbeille, la restauration et les exports dans CyDSize. Consultez le [guide de l’assistant](Documentation/Documentation.html#/fr/automation/assistant).
+
+Pour connecter un assistant externe ou la CLI à la fenêtre ouverte, utilisez **MCP / SDK → Démarrer le MCP de la fenêtre** et son jeton d’accès local. Pour les analyses indépendantes et leurs rapports, utilisez `cydsize-cli.exe mcp` ou copiez la configuration stdio depuis **MCP / SDK**. Consultez [Contrôler la fenêtre ouverte](Documentation/Documentation.html#/fr/automation/desktop).
 
 Dans **Options → Explorateur Windows**, ajoutez ou retirez **CyDSize get** du menu contextuel des dossiers et lecteurs. Cette action lance une analyse avec élévation de l’emplacement sélectionné. Sous Windows 11, elle est accessible dans **Afficher plus d’options**. Ajoutez-la de nouveau après avoir déplacé le dossier portable.
 
@@ -52,8 +54,8 @@ L’interface utilise CyUI. L’anglais est la langue du premier lancement ; le 
 - Sélection multiple, corbeille différée, annulation, suspension/reprise et historique récupérable.
 - Rapports UTF-8, tailles logiques sur 64 bits, exports CSV/JSON et accès à l’Explorateur.
 - Interface anglais/français, cinq thèmes et préférences sauvegardées.
-- CLI native, SDK C++ statique, SDK Python et serveur MCP CyToolsCore sur stdio.
-- Fenêtre d’assistant CyToolsCore séparée avec contexte de l’élément, demandes en arrière-plan et annulation.
+- CLI native, SDK C++ statique, SDK Python et serveur CyMCPSDK sur stdio ou HTTP local.
+- Chat natif avec contexte, réponses en continu, outils et annulation.
 
 <details>
 <summary>Navigation par dossier et filtres par type de fichier</summary>
@@ -72,7 +74,7 @@ L’interface utilise CyUI. L’anglais est la langue du premier lancement ; le 
 
 L’application est implémentée pour **Windows x64** et exige les **droits administrateur**. Windows demande l’élévation au lancement ; si elle est refusée, l’interface ne démarre pas. La CLI et le MCP héritent des droits du processus qui les lance.
 
-Aucun téléchargement précompilé n’est encore publié dans ce dépôt. Compilez les sources avec les étapes ci-dessous. Si vous disposez déjà d’une version portable, conservez son dossier complet et ouvrez `CyDSize.exe` ; `Launch-French.cmd` choisit explicitement le français. L’interface et la CLI fonctionnent sans Python installé. Le MCP portable utilise son Python privé fourni.
+Aucun téléchargement précompilé n’est encore publié dans ce dépôt. Compilez les sources avec les étapes ci-dessous. Si vous disposez déjà d’une version portable, conservez son dossier complet et ouvrez `CyDSize.exe` ; `Launch-French.cmd` choisit explicitement le français. L’interface, la CLI et MCP fonctionnent en natif. Le portable conserve Python pour les scripts existants.
 
 Pour l’aide, ouvrez [Documentation/Documentation.html](Documentation/Documentation.html#/fr/overview) depuis le dossier local des sources ou de compilation, avec son dossier `DocData/`, ou appuyez sur F1 dans l’application. L’affichage des sources sur GitHub n’exécute pas le manuel HTML.
 
@@ -81,7 +83,7 @@ Pour l’aide, ouvrez [Documentation/Documentation.html](Documentation/Documenta
 <details>
 <summary>Compiler l’application et son environnement d’automatisation facultatif</summary>
 
-Prérequis : Windows x64, Git, outils C++ Visual Studio 2022 avec CMake et Python 3.11+. Node.js 22+ est nécessaire uniquement pour régénérer le manuel. L’accès au dépôt privé des sources est requis.
+Prérequis : Windows x64, Git, outils C++ Visual Studio 2022 avec CMake 3.24+ et Python 3.11+. Node.js 22+ est nécessaire uniquement pour régénérer le manuel. L’accès au dépôt privé des sources est requis.
 
 ```powershell
 git clone https://github.com/MrMybal/CyDSize.git
@@ -97,15 +99,9 @@ python tools/build.py
 .\tools\build-docs.ps1
 ```
 
-Pour développer le SDK Python et le MCP facultatifs :
+Le [manuel d’automatisation](Documentation/Documentation.html#/fr/automation) décrit la CLI, le SDK Python et MCP. Le [manuel du SDK C++](Documentation/Documentation.html#/fr/cpp-sdk) décrit l’édition de liens et les API d’analyse et de corbeille.
 
-```powershell
-python -m venv runtime/python
-.\runtime\python\Scripts\python.exe -m pip install -e "./external/CyToolsCore[mcp]"
-.\runtime\python\Scripts\python.exe -m unittest discover -s tests -p test_integration.py -v
-```
-
-Le [manuel d’automatisation](Documentation/Documentation.html#/fr/automation) décrit la CLI, le SDK Python et la configuration MCP. Le [manuel du SDK C++](Documentation/Documentation.html#/fr/cpp-sdk) décrit l’édition de liens et les API d’analyse/corbeille. `tools/package.py` assemble le dossier portable et installe le SDK C++ ; son code indique l’archive Python embarquée officielle et l’empreinte requise. La page **MCP / SDK** de l’application génère une configuration adaptée à son emplacement courant.
+Après la compilation, lancez `python tools/package.py` pour assembler le portable dans `dist/CyDSize`, puis `python tools/archive.py` pour créer le ZIP Windows x64 et son empreinte SHA-256. Le script de paquetage indique l’archive Python embarquée et l’empreinte requise.
 
 </details>
 
@@ -122,13 +118,10 @@ CyDSize est distribué sous la [licence publique générale GNU version 3](LICEN
 | [CyUI](https://github.com/MrMybal/CyUI) | [MIT](licenses/CyUI-MIT.txt) | Interface graphique native ; seul le module de base est compilé. |
 | [Dear ImGui](https://github.com/ocornut/imgui) | [MIT](licenses/ImGui-MIT.txt) | Interface immédiate et adaptateurs Win32/Direct3D, via la révision CyUI verrouillée. |
 | [CyDoc](https://github.com/MrMybal/CyDoc) | [MIT](licenses/CyDoc-MIT.txt) | Génération du manuel et lecteur hors ligne fourni. Les outils Node servent à la compilation. |
-| [CyToolsCore](https://github.com/MrMybal/CyToolsCore) | [MIT](licenses/CyToolsCore-MIT.txt) | Automatisation locale et environnement MCP facultatifs. |
-| [Adaptateurs CyTools AIChat](https://github.com/MrMybal/CyTools_AIChat) | [GPL-3.0-only](licenses/CyTools-AIChat-GPL-3.0.txt) | Adaptateurs CLI/HTTP et connecteurs fournis, figés et référencés dans `app/assistant_vendor/SOURCE.json`. |
+| [CyMCPSDK](https://github.com/MrMybal/CyMCPSDK) | MIT | Chat natif, registre partagé et transports MCP. |
 | [nlohmann/json](https://github.com/nlohmann/json) | [MIT](licenses/nlohmann-json-MIT.txt) | Rapports JSON natifs, préférences et historique. |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | [SIL OFL 1.1](licenses/JetBrainsMono-OFL.txt) | Police monospace intégrée à l’interface native via CyUI. |
-| [HTTPX](https://github.com/encode/httpx) | [BSD-3-Clause](licenses/HTTPX-BSD-3-Clause.txt) | Requêtes des fournisseurs HTTP dans le compagnon IA facultatif. |
-| [CPython](https://www.python.org/) | [PSF et notices des composants](https://docs.python.org/3.11/license.html) | Environnement portable privé pour l’intégration Python/MCP facultative. |
-| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | [MIT](https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/LICENSE) | Transport MCP facultatif via CyToolsCore. |
+| [CPython](https://www.python.org/) | [PSF et notices des composants](https://docs.python.org/3.11/license.html) | Environnement portable privé pour le SDK Python et le lanceur de compatibilité. |
 
 Ce tableau est un index. Conservez les [notices tierces complètes](licenses/THIRD_PARTY.md), celles du lecteur dans `Documentation/DocData/` et les métadonnées de licences des dépendances Python des versions portables. Les révisions exactes des sources figurent dans [dependencies.lock.json](dependencies.lock.json).
 
@@ -136,4 +129,4 @@ Ce tableau est un index. Conservez les [notices tierces complètes](licenses/THI
 
 - [Manuel français](Documentation/Documentation.html#/fr/overview) · [English manual](Documentation/Documentation.html#/en/overview).
 - [Dépôt privé des sources](https://github.com/MrMybal/CyDSize) · [Suivi des problèmes](https://github.com/MrMybal/CyDSize/issues).
-- [Notes de version](VERSION.fr.md) · [CyUI](https://github.com/MrMybal/CyUI) · [CyDoc](https://github.com/MrMybal/CyDoc) · [CyToolsCore](https://github.com/MrMybal/CyToolsCore).
+- [Notes de version](VERSION.fr.md) · [CyUI](https://github.com/MrMybal/CyUI) · [CyDoc](https://github.com/MrMybal/CyDoc) · [CyMCPSDK](https://github.com/MrMybal/CyMCPSDK).

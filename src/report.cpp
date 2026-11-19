@@ -65,13 +65,18 @@ std::string save_summary_json(const ScanResult& result, const std::filesystem::p
 void write_csv(const ScanResult& r, const std::filesystem::path& output) {
     std::ofstream file(output, std::ios::binary | std::ios::trunc);
     if (!file) throw std::runtime_error("Cannot open CSV export");
+    write_csv(r, file);
+    file.flush(); if (!file) throw std::runtime_error("Cannot finish CSV export");
+}
+void write_csv(const ScanResult& r, std::ostream& file, const std::function<void()>& check_cancelled) {
     file << "\xef\xbb\xbf" << "Path,Type,LogicalBytes,Files,Folders,ReparsePoint,Inaccessible,ScanState,Partial,Errors,SkippedLinks\r\n";
     for (NodeId id = 0; id < r.nodes.size(); ++id) {
+        if (check_cancelled && id % 1024 == 0) check_cancelled();
         const auto& n = r.nodes[id];
         file << csv_field(utf8(r.path(id))) << ',' << (n.directory ? "directory" : "file") << ',' << n.bytes << ','
              << n.files << ',' << n.folders << ',' << n.reparse << ',' << n.inaccessible << ',' << state_name(r.state) << ','
              << r.partial() << ',' << r.issue_count << ',' << r.skipped_links << "\r\n";
     }
-    file.flush(); if (!file) throw std::runtime_error("Cannot finish CSV export");
+    if (!file) throw std::runtime_error("Cannot finish CSV export");
 }
 }

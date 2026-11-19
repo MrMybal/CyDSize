@@ -34,7 +34,9 @@ Choose a drive or folder in the top bar and start a background metadata scan. Th
 
 Switch between **Tree** and **Folder view** above the list. Double-click a folder to enter it, then use **Back**, Parent or Home to navigate. **Percentage base** selects filtered contents (default), the whole folder or the entire scan and displays the denominator. In **File types**, search extensions and check several types; double-click a type or choose **Show files** to filter the explorer. **Reset filters** restores all file types and clears the name search.
 
-Folders and files use distinct icons. Every selected item's share bar uses the selection accent; percentage text sits beside the fill and map labels adapt to the background. The context menu opens **Windows properties** (Alt+Enter) or **Ask AI** in a separate window. Questions include exact paths and scan metadata. As in CyAIChat, installed providers and existing sign-ins are detected automatically; choose a provider/model and ask. CyToolsCore manages the job locally. If none is ready, **MCP / SDK** shows the provider list with the context preserved. No Core server URL or token is required. This feature uses the bundled Python/Core runtime; see the [assistant guide](Documentation/Documentation.html#/en/automation/assistant).
+The sidebar and item context menus open **Ask AI** inside CyDSize. With a model that supports tool calls, the assistant can start scans, inspect metadata, change filters and options, and manage the Recycle Bin queue. You confirm recycling, restoration and exports in CyDSize. See the [assistant guide](Documentation/Documentation.html#/en/automation/assistant).
+
+For an external assistant or the CLI, use **MCP / SDK → Start desktop MCP** to connect to the open window with a local access token. For independent scans and saved reports, use `cydsize-cli.exe mcp` or copy the stdio configuration from **MCP / SDK**. See [Control the open window](Documentation/Documentation.html#/en/automation/desktop).
 
 Under **Options → Windows Explorer**, add or remove **CyDSize get** from folder and drive context menus. It launches an elevated scan of the selected location. Windows 11 exposes it through **Show more options**. Re-add it after moving the portable folder.
 
@@ -52,8 +54,8 @@ The interface uses CyUI. English is the first-launch default; French is availabl
 - Multiple selection, delayed recycling, cancellation, pause/resume and recoverable history.
 - UTF-8 reports, 64-bit logical sizes, CSV/JSON export and Explorer navigation.
 - English/French interface, five themes and saved preferences.
-- Native CLI, C++ static SDK, Python SDK and CyToolsCore MCP stdio server.
-- Separate CyToolsCore assistant window with item context, background requests and cancellation.
+- Native CLI, C++ static SDK, Python SDK and CyMCPSDK MCP stdio and loopback server.
+- Native chat with item context, streamed answers, tool calls and cancellation.
 
 <details>
 <summary>Folder navigation and file-type filters</summary>
@@ -72,7 +74,7 @@ The interface uses CyUI. English is the first-launch default; French is availabl
 
 The implemented application targets **Windows x64** and requires **administrator rights**. Windows requests elevation at startup; declining it prevents the graphical application from starting. The CLI/MCP inherit their host process's permissions.
 
-No packaged download has been published in this repository yet. Build from source using the steps below. If you already have a portable build, keep its complete folder together and open `CyDSize.exe`; `Launch-French.cmd` explicitly selects French. The GUI and CLI do not require Python to run. The portable MCP uses its bundled private Python runtime.
+No packaged download has been published in this repository yet. Build from source using the steps below. If you already have a portable build, keep its complete folder together and open `CyDSize.exe`; `Launch-French.cmd` explicitly selects French. The GUI, CLI and MCP run natively. The portable retains the standard Python runtime for existing scripts.
 
 For help, open [Documentation/Documentation.html](Documentation/Documentation.html#/en/overview) from the local checkout/build, together with its `DocData/` folder, or press F1 in the application. GitHub's source viewer does not execute the HTML manual.
 
@@ -97,15 +99,9 @@ python tools/build.py
 .\tools\build-docs.ps1
 ```
 
-For the optional Python SDK/MCP development environment:
+The [automation manual](Documentation/Documentation.html#/en/automation) covers the CLI, Python SDK and MCP. The [C++ SDK manual](Documentation/Documentation.html#/en/cpp-sdk) covers linking and scanner and queue APIs.
 
-```powershell
-python -m venv runtime/python
-.\runtime\python\Scripts\python.exe -m pip install -e "./external/CyToolsCore[mcp]"
-.\runtime\python\Scripts\python.exe -m unittest discover -s tests -p test_integration.py -v
-```
-
-The [automation manual](Documentation/Documentation.html#/en/automation) covers the CLI/Python SDK and MCP setup. The [C++ SDK manual](Documentation/Documentation.html#/en/cpp-sdk) covers linking and scanner/queue APIs. `tools/package.py` assembles the portable folder and installed C++ SDK; its source specifies the required official embedded-Python archive and checksum. Use the application's **MCP / SDK** page to generate configuration for its current location.
+After building, use `python tools/package.py` to assemble the portable application in `dist/CyDSize`, then `python tools/archive.py` to produce the Windows x64 ZIP and its SHA-256 checksum. The packaging script specifies the embedded Python archive and checksum it requires.
 
 </details>
 
@@ -122,13 +118,10 @@ CyDSize is licensed under the [GNU General Public License version 3](LICENSE) (`
 | [CyUI](https://github.com/MrMybal/CyUI) | [MIT](licenses/CyUI-MIT.txt) | Native graphical interface; only the core module is built. |
 | [Dear ImGui](https://github.com/ocornut/imgui) | [MIT](licenses/ImGui-MIT.txt) | Immediate-mode UI and Win32/Direct3D backends, through pinned CyUI. |
 | [CyDoc](https://github.com/MrMybal/CyDoc) | [MIT](licenses/CyDoc-MIT.txt) | Manual generation and bundled offline reader. Node tools are build-time dependencies. |
-| [CyToolsCore](https://github.com/MrMybal/CyToolsCore) | [MIT](licenses/CyToolsCore-MIT.txt) | Optional local automation and MCP runtime. |
-| [CyTools AIChat provider subset](https://github.com/MrMybal/CyTools_AIChat) | [GPL-3.0-only](licenses/CyTools-AIChat-GPL-3.0.txt) | Pinned CLI/HTTP adapters and their vendored connectors; provenance and hashes in `app/assistant_vendor/SOURCE.json`. |
+| [CyMCPSDK](https://github.com/MrMybal/CyMCPSDK) | MIT | Native chat, shared registry and MCP transports. |
 | [nlohmann/json](https://github.com/nlohmann/json) | [MIT](licenses/nlohmann-json-MIT.txt) | Native JSON reports, preferences and history. |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | [SIL OFL 1.1](licenses/JetBrainsMono-OFL.txt) | Monospace font embedded in the native interface through CyUI. |
-| [HTTPX](https://github.com/encode/httpx) | [BSD-3-Clause](licenses/HTTPX-BSD-3-Clause.txt) | HTTP provider requests in the optional AI companion. |
-| [CPython](https://www.python.org/) | [PSF and component notices](https://docs.python.org/3.11/license.html) | Private portable runtime for optional Python/MCP integration. |
-| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | [MIT](https://github.com/modelcontextprotocol/python-sdk/blob/v1.30.0/LICENSE) | Optional MCP transport via CyToolsCore. |
+| [CPython](https://www.python.org/) | [PSF and component notices](https://docs.python.org/3.11/license.html) | Private portable runtime for the Python SDK and compatibility launcher. |
 
 This table is an index. Preserve the [full third-party notices](licenses/THIRD_PARTY.md), reader notices in `Documentation/DocData/` and Python dependency license metadata included with portable builds. Exact source revisions are recorded in [dependencies.lock.json](dependencies.lock.json).
 
@@ -136,4 +129,4 @@ This table is an index. Preserve the [full third-party notices](licenses/THIRD_P
 
 - [English manual](Documentation/Documentation.html#/en/overview) · [Manuel français](Documentation/Documentation.html#/fr/overview).
 - [Private source repository](https://github.com/MrMybal/CyDSize) · [Issue tracker](https://github.com/MrMybal/CyDSize/issues).
-- [Version notes](VERSION.md) · [CyUI](https://github.com/MrMybal/CyUI) · [CyDoc](https://github.com/MrMybal/CyDoc) · [CyToolsCore](https://github.com/MrMybal/CyToolsCore).
+- [Version notes](VERSION.md) · [CyUI](https://github.com/MrMybal/CyUI) · [CyDoc](https://github.com/MrMybal/CyDoc) · [CyMCPSDK](https://github.com/MrMybal/CyMCPSDK).

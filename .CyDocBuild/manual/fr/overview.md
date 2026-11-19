@@ -4,7 +4,7 @@ title: Bienvenue dans CyDSize
 description: Repérez les dossiers et fichiers qui occupent vos lecteurs Windows.
 section: Guides
 order: 0
-sourceRevision: 7
+sourceRevision: 8
 ---
 
 ## Votre disque en un coup d’œil {#getting-started}
@@ -28,7 +28,7 @@ Les dossiers utilisent une icône jaune pleine avec un onglet ; les fichiers une
 
 **Base des pourcentages**, au-dessus de la liste, propose **Contenu filtré** (par défaut), **Dossier complet** ou **Analyse complète**. Le dénominateur s’affiche à côté du choix, qui est mémorisé. Consultez [Comprendre les tailles](doc:sizes#map) pour les règles de calcul.
 
-Faites un clic droit sur un fichier, un dossier ou un rectangle de la carte et choisissez **Propriétés Windows** pour ouvrir la boîte de dialogue native, ou appuyez sur Alt+Entrée. **Demander à l’IA** ouvre une fenêtre séparée avec le chemin exact de l’élément et les métadonnées de l’analyse. Elle détecte automatiquement les fournisseurs AIChat et réutilise leurs connexions via une tâche CyToolsCore locale. Si aucun n’est prêt, la fenêtre ouvre leur liste dans **MCP / SDK** en conservant le contexte sélectionné. Consultez [Configurer l’assistant](doc:automation#assistant).
+L’entrée **Demander à l’IA** ouvre le chat dans CyDSize avec les métadonnées de l’élément. La barre latérale ouvre le même panneau. Consultez [Configurer l’assistant](doc:automation#assistant).
 
 La barre d’état, sur une ligne tout en bas, affiche l’état de l’analyse, la taille logique totale, les compteurs de fichiers/dossiers et la durée. Le compteur d’erreurs ouvre **Erreurs d’analyse**. Le dossier en cours de lecture apparaît dans la place restante ou son infobulle.
 

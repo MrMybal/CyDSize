@@ -15,7 +15,8 @@ Aucune version précompilée n’est encore publiée sur GitHub ; le dépôt con
 - Icônes distinctes pour les dossiers/fichiers, texte contrasté dans les barres/cartes et couleurs de part pour tous les éléments sélectionnés.
 - Base des pourcentages mémorisée : contenu filtré (par défaut), dossier complet ou analyse complète, avec dénominateur visible.
 - Propriétés Windows dans les menus contextuels des éléments et avec Alt+Entrée.
-- Demander à l’IA détecte automatiquement les fournisseurs CyAIChat figés, réutilise les comptes des clients natifs et les clés API d’environnement, liste les modèles réels et mémorise le fournisseur/modèle affiché. CyToolsCore fonctionne localement, sans URL ni jeton de serveur à configurer. Sans connexion prête, la liste des fournisseurs s’ouvre en conservant le contexte.
+- CyDSize intègre la détection native des fournisseurs, le chat en continu et l’automatisation via CyMCPSDK.
+- Le chat et les clients MCP ou CLI connectés à la fenêtre peuvent piloter l’analyse, la navigation, les options et la corbeille. Les actions qui modifient les fichiers se confirment dans CyDSize.
 - Vues arborescence/dossier avec navigation au double-clic, historique et pourcentages relatifs au dossier.
 - Types de fichiers recherchables avec cases à cocher, filtres combinés, accès à l’explorateur et remise à zéro.
 - Entrée CyDSize get par utilisateur pour les dossiers et lecteurs Windows, avec ajout/retrait depuis les options.

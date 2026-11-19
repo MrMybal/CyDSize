@@ -4,10 +4,25 @@ import json
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def revision(source):
+    return subprocess.check_output(
+        ['git', '-c', f'safe.directory={source.as_posix()}', '-C', str(source), 'rev-parse', 'HEAD'],
+        text=True).strip()
+
+
 for name, spec in json.loads((ROOT / 'dependencies.lock.json').read_text()).items():
-    destination = ROOT / 'external' / name
+    local = (ROOT / spec['local']).resolve() if 'local' in spec else None
+    if local and (local / 'CMakeLists.txt').is_file():
+        head = revision(local)
+        if head != spec['commit']:
+            raise SystemExit(f'{name} local source is at {head}; expected {spec["commit"]}. Existing checkout left intact.')
+        print(f'{name}: using local source at {head}')
+        continue
+    destination = ROOT / 'external' / ('CyUI-Chat' if name == 'CyUI' else name)
     if destination.exists():
-        head = subprocess.check_output(['git', '-C', str(destination), 'rev-parse', 'HEAD'], text=True).strip()
+        head = revision(destination)
         if head != spec['commit']:
             raise SystemExit(f'{name} is at {head}; expected {spec["commit"]}. Existing checkout left intact.')
         continue

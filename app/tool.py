@@ -1,78 +1,94 @@
-"""CyDSize's CyToolsCore adapter. Native C++ owns all disk enumeration."""
-from pathlib import Path
+"""Compatibility launcher for installations using the historical Python entry point."""
+import argparse
+from contextlib import closing
+import json
 import os
+from pathlib import Path
+import shutil
+import sqlite3
+import subprocess
 import sys
+import tempfile
+import uuid
+
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'sdk' / 'python'))
-from cydsize import Client, ScanError
-from cytools_core import Runtime, load_manifest, CyToolError
-from cytools_core.transports.cli import run_cli
-
-SCAN_BASE_BYTES = 64 * 1024**2
-BYTES_PER_NODE = 300
-DEFAULT_MAX_NODES = 80_000_000
 
 
-def create_runtime(data_dir, **options):
-    runtime = Runtime(load_manifest(Path(__file__).with_name('CyTool.json')), data_dir, **options)
-    node_budget = (runtime.ledger.capacity.get('ramBytes', 0) - SCAN_BASE_BYTES) // BYTES_PER_NODE
-    default_max_nodes = max(1, min(DEFAULT_MAX_NODES, node_budget))
+def executable():
+    for candidate in (ROOT / 'cydsize-cli.exe', ROOT / 'build/native/bin/Release/cydsize-cli.exe'):
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError('Build or install cydsize-cli.exe first.')
 
-    def node_limit(parameters):
-        return parameters.get('maxNodes', default_max_nodes)
 
-    def estimate_scan(parameters, _backend, _model):
-        return {'ramBytes': SCAN_BASE_BYTES + node_limit(parameters) * BYTES_PER_NODE,
-                'cpuThreads': parameters['threads']}
+def migrate_reports(arguments):
+    parser = argparse.ArgumentParser(description='Import retained reports from an older CyDSize job database')
+    parser.add_argument('source', type=Path, help='Directory containing state.sqlite3 and Workspaces')
+    parser.add_argument('--data-dir', type=Path, default=ROOT / 'data' / 'automation')
+    options = parser.parse_args(arguments)
+    source = options.source.resolve(strict=True)
+    workspace = (source / 'Workspaces').resolve()
+    destination = options.data_dir.resolve() / 'jobs'
+    subprocess.run([executable(), '--data-dir', options.data_dir, 'diagnose'],
+                   stdout=subprocess.DEVNULL, check=True)
+    database = (source / 'state.sqlite3').as_uri() + '?mode=ro'
+    imported = skipped = 0
+    with closing(sqlite3.connect(database, uri=True)) as db:
+        rows = db.execute("SELECT id, value FROM records WHERE kind='jobs'")
+        for identifier, raw in rows:
+            key = uuid.UUID(identifier).hex
+            job = json.loads(raw)
+            target = destination / key
+            if target.exists():
+                skipped += 1
+                continue
+            progress = job.get('progress') or {}
+            if not isinstance(progress, dict):
+                progress = {}
+            result = {'jobId': identifier, 'state': job.get('state'), 'progress': progress}
+            with tempfile.TemporaryDirectory(dir=destination, prefix='import-') as temporary:
+                stage = Path(temporary) / 'record'
+                stage.mkdir()
+                if result['state'] == 'Completed':
+                    outputs = job.get('outputs') or {}
+                    for field, name in (('file', 'report.json'), ('csv', 'report.csv')):
+                        original = outputs.get(field)
+                        report = Path(original).resolve() if isinstance(original, str) else None
+                        if not report or not report.is_relative_to(workspace) or not report.is_file():
+                            result['artifactsDeleted'] = True
+                            break
+                        shutil.copyfile(report, stage / name)
+                    if result.get('artifactsDeleted'):
+                        (stage / 'report.json').unlink(missing_ok=True)
+                        (stage / 'report.csv').unlink(missing_ok=True)
+                    else:
+                        summary = outputs.get('summary') or {}
+                        complete = len(json.dumps(summary, ensure_ascii=False).encode()) <= 256 * 1024
+                        if not complete:
+                            summary = {key: value for key, value in summary.items() if not isinstance(value, list)}
+                        result['outputs'] = {'file': str(target / 'report.json'), 'csv': str(target / 'report.csv'),
+                                             'summary': summary, 'summaryComplete': complete, 'mimeType': 'application/json'}
+                elif result['state'] not in ('Failed', 'Cancelled'):
+                    result['state'] = 'Interrupted'
+                (stage / 'job.json').write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
+                stage.rename(target)
+            imported += 1
+    print(json.dumps({'imported': imported, 'alreadyPresent': skipped}))
+    return 0
 
-    def native_client():
-        try:
-            return Client()
-        except FileNotFoundError as error:
-            raise CyToolError('MissingDependency', str(error), recoverable=True) from None
 
-    def list_drives(context, parameters):
-        context.cancellation.check()
-        return {'drives': native_client().drives()}
-
-    def scan_directory(context, parameters):
-        context.cancellation.check()
-        report = context.path('outputs/report.json')
-        csv = context.path('outputs/report.csv')
-        context.progress(0, currentStep='Enumerating directory metadata')
-
-        def progress(value):
-            context.cancellation.check()
-            context.progress(0, currentStep=f"{value.get('files', 0)} files / {value.get('bytes', 0)} logical bytes")
-
-        try:
-            summary = native_client().scan(parameters['path'], threads=parameters['threads'],
-                max_nodes=node_limit(parameters), limit=parameters['limit'],
-                json_output=report, csv_output=csv,
-                check_cancelled=context.cancellation.check, on_progress=progress)
-        except (ScanError, ValueError, OSError) as error:
-            raise CyToolError('ScanFailed', str(error), recoverable=True) from None
-        context.cancellation.check()
-        context.progress(100, currentStep=summary['state'])
-        return {'file': str(report), 'mimeType': 'application/json', 'csv': str(csv), 'summary': summary}
-
-    runtime.register('list_drives', list_drives)
-    runtime.register('scan_directory', scan_directory, estimate=estimate_scan)
-    return runtime
+def main(args):
+    if args and args[0] == 'migrate-reports':
+        return migrate_reports(args[1:])
+    if '--data-dir' not in args and '--connect' not in args:
+        args = ['--data-dir', str(ROOT / 'data' / 'mcp'), *args]
+    return subprocess.call([executable(), *args])
 
 
 if __name__ == '__main__':
-    args = sys.argv[1:]
-    if '--data-dir' not in args:
-        args = ['--data-dir', str(ROOT / 'data' / 'mcp'), *args]
-    def local_runtime(data_dir, **options):
-        runtime = create_runtime(data_dir, **options)
-        # A user launching this local CLI/MCP explicitly grants metadata reads
-        # as their Windows account. Supplied authenticated identities keep
-        # their own permissions; no remote identity is granted access here.
-        if not os.environ.get('CYTOOLS_TOKEN'):
-            credential = runtime.create_client('local-cydsize', ['filesystemExternal'])
-            os.environ['CYTOOLS_TOKEN'] = credential['token']
-        return runtime
-    raise SystemExit(run_cli(local_runtime, args))
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except (OSError, ValueError, sqlite3.Error, subprocess.CalledProcessError) as error:
+        print(json.dumps({'error': str(error)}), file=sys.stderr)
+        raise SystemExit(1)

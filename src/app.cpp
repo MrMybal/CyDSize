@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include <imgui_internal.h>
 #include "platform.hpp"
 #include "localization.hpp"
 #include "ui_helpers.hpp"
@@ -76,13 +77,22 @@ void register_language() {
         {"Load configuration", "Charger une configuration"}, {"Loading a configuration does not start a scan.", "Le chargement d’une configuration ne démarre pas d’analyse."},
         {"Licenses", "Licences"}, {"Open license folder", "Ouvrir le dossier des licences"},
         {"Automate your scans", "Automatisez vos analyses"},
-        {"CyDSize exposes the same native scanner through its C++ SDK, Python SDK, CLI and CyToolsCore MCP server.", "CyDSize expose son moteur natif via un SDK C++, un SDK Python, une CLI et un serveur MCP CyToolsCore."},
         {"MCP client configuration", "Configuration du client MCP"}, {"Copy configuration", "Copier la configuration"},
+        {"Control the open window", "Contrôler la fenêtre ouverte"},
+        {"Copy desktop MCP configuration", "Copier la configuration MCP de la fenêtre"},
+        {"Copy access token", "Copier le jeton d’accès"},
+        {"Start desktop MCP", "Démarrer le MCP de la fenêtre"}, {"Stop desktop MCP", "Arrêter le MCP de la fenêtre"},
+        {"Review requested action", "Vérifier l’action demandée"}, {"Decline request", "Refuser la demande"},
+        {"Confirm request", "Confirmer la demande"}, {"Resume pending Recycle Bin tasks", "Reprendre les tâches de corbeille en attente"},
+        {"Export CSV", "Exporter en CSV"}, {"Retry recycling", "Réessayer la mise à la corbeille"},
+        {"Disconnect assistant", "Déconnecter l’assistant"},
+        {"The assistant can control this window.", "L’assistant peut contrôler cette fenêtre."},
         {"Integration guide", "Guide d’intégration"}, {"Copied", "Copié"}, {"Export saved", "Export enregistré"},
         {"Configuration saved", "Configuration enregistrée"}, {"Configuration loaded", "Configuration chargée"},
         {"Scan finished", "Analyse terminée"}, {"Scan cancelled", "Analyse annulée"},
         {"Could not open documentation", "Impossible d’ouvrir la documentation"},
         {"Cannot load application logo", "Impossible de charger le logo de l’application"},
+        {"Cannot write preview connection", "Impossible d’enregistrer la connexion de test"},
         {"Could not open Explorer", "Impossible d’ouvrir l’Explorateur"}, {"No files yet", "Aucun fichier pour le moment"},
         {"Start a scan to find your largest files.", "Lancez une analyse pour trouver vos plus gros fichiers."},
         {"Start a scan to see the distribution by file type.", "Lancez une analyse pour voir la répartition par type de fichier."},
@@ -97,14 +107,24 @@ void register_language() {
         {"Filtered contents", "Contenu filtré"}, {"Whole folder", "Dossier complet"}, {"Entire scan", "Analyse complète"},
         {"Matching size", "Taille correspondante"}, {"Percentage denominator", "Dénominateur des pourcentages"},
         {"Windows properties", "Propriétés Windows"}, {"Could not open Windows properties", "Impossible d’ouvrir les propriétés Windows"},
-        {"Ask AI", "Demander à l’IA"}, {"CyToolsCore assistant connection", "Connexion de l’assistant CyToolsCore"},
+        {"Ask AI", "Demander à l’IA"},
+        {"CyMCPSDK detects installed clients and configured providers. Connection validates access.", "CyMCPSDK détecte les clients installés et les fournisseurs configurés. La connexion vérifie l’accès."},
+        {"Model ID", "Identifiant du modèle"}, {"Available models", "Modèles disponibles"},
+        {"Choose a folder for assistant scans", "Choisir un dossier à analyser par l’assistant"},
+        {"Choose a folder for separate scan jobs", "Choisir un dossier pour les analyses indépendantes"},
+        {"Clear scan permission", "Retirer l’autorisation d’analyse"},
+        {"Assistant scans require a folder selected here.", "Choisissez ici le dossier que l’assistant peut analyser."},
+        {"API context limit (KiB, 0 = full)", "Limite du contexte API (Kio, 0 = complet)"},
+        {"Connect / New chat", "Se connecter / Nouvelle conversation"},
+        {"Restore conversation", "Restaurer la conversation"},
+        {"Connecting shares the displayed context with the selected provider.", "La connexion transmet le contexte affiché au fournisseur sélectionné."},
+        {"CyDSize exposes the same native scanner through the chat, CLI and MCP server.", "CyDSize utilise le même scanner natif dans le chat, la CLI et le serveur MCP."},
         {"Provider", "Fournisseur"}, {"AI providers", "Fournisseurs IA"}, {"Model", "Modèle"}, {"Connection", "Connexion"}, {"Version", "Version"},
         {"Detect again", "Détecter à nouveau"}, {"Detecting providers", "Détection des fournisseurs…"}, {"Provider default", "Défaut du fournisseur"},
         {"Connected", "Connecté"}, {"Installed", "Installé"}, {"Executable Missing", "Client non installé"}, {"Error", "Erreur"},
         {"Authentication Required", "Connexion au compte requise"}, {"NotConfigured", "Non configuré"}, {"No models available", "Aucun modèle disponible"},
         {"Installed; sign-in checked on send", "Installé ; connexion vérifiée à l’envoi"},
         {"Uses the model already configured in the provider.", "Utilise le modèle déjà configuré chez le fournisseur."},
-        {"Installed clients and existing sign-ins are detected automatically, as in CyAIChat. CyToolsCore runs the tasks internally.", "Les clients installés et leurs connexions sont détectés automatiquement, comme dans CyAIChat. CyToolsCore gère les tâches en interne."},
         {"API key (only for this API provider)", "Clé API (uniquement pour ce fournisseur API)"}, {"Save API key", "Enregistrer la clé API"},
         {"Existing environment keys are reused. New keys stay in Windows Credential Manager.", "Les clés d’environnement existantes sont réutilisées. Les nouvelles clés restent dans le Gestionnaire d’identifiants Windows."},
         {"Uses the account already signed in to the installed client. No API key or server URL is required.", "Utilise le compte déjà connecté dans le client installé. Aucune clé API ni URL de serveur n’est nécessaire."},
@@ -118,31 +138,15 @@ void register_language() {
         {"Unknown assistant provider", "Fournisseur IA inconnu"}, {"Assistant request failed", "La demande à l’assistant a échoué"},
         {"Assistant workspace cleanup could not be confirmed", "Le nettoyage de l’espace de travail de l’assistant n’a pas pu être confirmé"},
         {"Assistant workspace is outside its owned request directory", "L’espace de travail de l’assistant est hors du répertoire de sa demande"},
-        {"CyToolsCore URL", "URL CyToolsCore"}, {"Client token", "Jeton du client"}, {"Operation ID", "Identifiant de l’opération"},
         {"Prompt field", "Champ de la demande"}, {"Advanced operation parameters", "Paramètres avancés de l’opération"},
         {"Backend ID (optional)", "Identifiant du backend (facultatif)"}, {"Model ID (optional)", "Identifiant du modèle (facultatif)"},
         {"Save connection", "Enregistrer la connexion"}, {"Connection saved", "Connexion enregistrée"},
-        {"Check CyToolsCore connection", "Vérifier la connexion CyToolsCore"}, {"CyToolsCore response", "Réponse de CyToolsCore"},
         {"Return to question", "Revenir à la question"}, {"Shared context", "Contexte transmis"}, {"Your question", "Votre question"},
-        {"Send through CyToolsCore", "Envoyer via CyToolsCore"}, {"Cancel request", "Annuler la demande"}, {"Answer", "Réponse"}, {"Copy answer", "Copier la réponse"},
-        {"Use the existing CyToolsCore connection and its configured operation. The client token stays in Windows Credential Manager.", "Utilisez la connexion CyToolsCore existante et son opération configurée. Le jeton reste dans le Gestionnaire d’identifiants Windows."},
-        {"Configure CyToolsCore to ask about this item. Its context is preserved in this window.", "Configurez CyToolsCore pour poser une question sur cet élément. Son contexte est conservé dans cette fenêtre."},
         {"The exact path and scan metadata accompany your question. File contents are not read.", "Le chemin exact et les métadonnées de l’analyse accompagnent votre question. Le contenu des fichiers n’est pas lu."},
         {"Cannot create assistant request", "Impossible de créer la demande à l’assistant"}, {"Cannot read assistant context", "Impossible de lire le contexte de l’assistant"},
-        {"Cannot open assistant window", "Impossible d’ouvrir la fenêtre de l’assistant"}, {"Cannot load CyToolsCore connection", "Impossible de charger la connexion CyToolsCore"},
-        {"Cannot save CyToolsCore connection", "Impossible d’enregistrer la connexion CyToolsCore"}, {"Cannot save CyToolsCore credential", "Impossible d’enregistrer l’identifiant CyToolsCore"},
-        {"Cannot start CyToolsCore companion", "Impossible de démarrer le compagnon CyToolsCore"},
-        {"Complete the CyToolsCore connection fields", "Complétez les champs de connexion CyToolsCore"},
-        {"Configure the CyToolsCore connection first", "Configurez d’abord la connexion CyToolsCore"},
-        {"CyToolsCore Python runtime is unavailable", "L’environnement Python CyToolsCore est indisponible"},
-        {"Enter the CyToolsCore client token", "Saisissez le jeton du client CyToolsCore"}, {"Parameters must be a JSON object", "Les paramètres doivent être un objet JSON"},
-        {"CyToolsCore companion failed", "Le compagnon CyToolsCore a échoué"}, {"CyToolsCore request ended without a final result", "La demande CyToolsCore s’est terminée sans résultat final"},
+        {"Cannot open assistant window", "Impossible d’ouvrir la fenêtre de l’assistant"},
         {"Connecting", "Connexion en cours"}, {"Running", "En cours"}, {"Queued", "En attente"}, {"Created", "Créé"},
         {"WaitingForResources", "En attente de ressources"}, {"Preparing", "Préparation"}, {"LoadingModel", "Chargement du modèle"}, {"Cancelling", "Annulation en cours"},
-        {"CyToolsCore credential is unavailable", "L’identifiant CyToolsCore est indisponible"},
-        {"The configured prompt field is absent from the CyToolsCore operation", "Le champ de demande configuré n’existe pas dans l’opération CyToolsCore"},
-        {"CyToolsCore task cleanup could not be confirmed", "La fermeture de la tâche CyToolsCore n’a pas pu être confirmée"},
-        {"CyToolsCore cancellation could not be confirmed", "L’annulation CyToolsCore n’a pas pu être confirmée"},
         {"Tree", "Arborescence"}, {"Folder view", "Vue dossier"}, {"Back", "Retour"},
         {"Back to previous folder (Alt+Left)", "Revenir au dossier précédent (Alt+Gauche)"},
         {"of current folder", "du dossier courant"}, {"Search file types...", "Rechercher un type…"},
@@ -206,12 +210,21 @@ Application::Application(HWND window, bool capture, const std::filesystem::path&
     app_ui::readable_palette();
     set_language(language_);
     assistant_=std::make_unique<AssistantCore>(capture_);
+#ifdef CYDSIZE_UI_PREVIEW
+    preview_data_=history_directory;
+#endif
+    desktop_data_ = history_directory.empty() ? platform::executable_directory() / L"data"
+                                               : history_directory;
     assistant_config_=false;
     ImGui::GetStyle().FontScaleMain = text_scale_;
     if (path_[0] == 0 && !drives_.empty()) strcpy_s(path_.data(), path_.size(), drives_[0].path.c_str());
     if(!assistant_window_)trash_=std::make_unique<TrashQueue>(history_directory.empty()?platform::executable_directory()/L"data"/(capture?L"capture-trash":L"trash"):history_directory);
 }
-Application::~Application() { if (!capture_&&!assistant_window_) save_preferences(); }
+Application::~Application() {
+    if (desktop_) desktop_->close();
+    assistant_.reset();
+    if (!capture_ && !assistant_window_) save_preferences();
+}
 void Application::set_theme(const std::string& theme) { theme_ = theme; cyui::setTheme(theme_.c_str()); app_ui::readable_palette(); ImGui::GetStyle().FontScaleMain = text_scale_; }
 void Application::set_language(const std::string& locale) {
     language_ = locale == "fr" ? "fr" : "en"; cyui::setLocale(language_.c_str());
@@ -219,7 +232,7 @@ void Application::set_language(const std::string& locale) {
     SetWindowTextW(window_, from_utf8(title).c_str());
 }
 void Application::set_page(int page) {
-    page=page>=0&&page<=6?page:0;
+    page=page>=0&&page<=7?page:0;
     if(page_==page)return;
     page_=page;selected_nodes_.clear();selection_anchor_=no_node;
 }
@@ -228,18 +241,48 @@ void Application::set_explorer_mode(bool folders) {
     folder_view_=folders;rows_dirty_=true;selected_nodes_.clear();selection_anchor_=no_node;
 }
 void Application::scan(const std::filesystem::path& path) {
-    try {
-        auto options=scan_options_;options.automatic_threads=automatic_scan_threads_;
-        scanner_.start(path, options); was_running_ = true; selected_ = navigation_.current = 0; search_[0] = 0;
-        navigation_.reset(); filter_build_.reset(); pending_folder_=no_node; matching_.clear();matching_bytes_.clear();
-        sorted_.clear(); expanded_.clear(); expanded_.insert(0); rows_dirty_=true; map_scope_=row_scope_=no_node; cache_revision_ = UINT64_MAX; page_ = 0;
-        selected_nodes_.clear();selection_anchor_=no_node;flat_rows_.clear();largest_order_.clear();node_tasks_.clear();scan_dirty_=false;scan_started_at_=trash_now_ms();scan_root_key_=trash_path_key(std::filesystem::absolute(path));trash_revision_=UINT64_MAX;
-        strcpy_s(path_.data(), path_.size(), utf8(std::filesystem::absolute(path).lexically_normal()).c_str());
-    } catch (const std::exception& e) { cyui::notify(translated(e.what()), cyui::Tone::error); }
+    try { start_scan(path, true); }
+    catch (const std::exception& error) { cyui::notify(translated(error.what()), cyui::Tone::error); }
+}
+void Application::start_scan(const std::filesystem::path& path, bool reveal_explorer) {
+    auto options = scan_options_;
+    options.automatic_threads = automatic_scan_threads_;
+    const auto absolute = std::filesystem::absolute(path).lexically_normal();
+    const auto display = utf8(absolute);
+    if (display.size() >= path_.size()) throw std::runtime_error("Invalid configuration values");
+    auto root_key = trash_path_key(absolute);
+    auto scan_id = cymcp::random_token(16);
+    scanner_.start(absolute, options);
+    desktop_scan_id_ = std::move(scan_id);
+    was_running_ = true;
+    selected_ = 0;
+    search_[0] = 0;
+    navigation_.reset();
+    filter_build_.reset();
+    pending_folder_ = no_node;
+    matching_.clear();
+    matching_bytes_.clear();
+    sorted_.clear();
+    expanded_ = {0};
+    rows_dirty_ = true;
+    map_scope_ = row_scope_ = no_node;
+    cache_revision_ = UINT64_MAX;
+    if (reveal_explorer) set_page(0);
+    selected_nodes_.clear();
+    selection_anchor_ = no_node;
+    flat_rows_.clear();
+    largest_order_.clear();
+    node_tasks_.clear();
+    scan_dirty_ = false;
+    scan_started_at_ = trash_now_ms();
+    scan_root_key_ = std::move(root_key);
+    trash_revision_ = UINT64_MAX;
+    strcpy_s(path_.data(), path_.size(), display.c_str());
 }
 void Application::browse() { auto path = platform::choose_folder(window_); if (!path.empty()) scan(path); }
 void Application::help(const char* page) { if (!platform::open_help(language_, page)) cyui::notify(translated("Could not open documentation"), cyui::Tone::error); }
 void Application::draw() {
+    pump_desktop();
     assistant_->poll();
 #ifdef CYDSIZE_UI_PREVIEW
     preview_targets_.clear();
@@ -277,10 +320,11 @@ void Application::draw() {
             cyui::ScopedColor main_background(ImGuiCol_ChildBg, cyui::palette().bg1);
             ImGui::BeginChild("main", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
             { cyui::ScopedVar main_space(ImGuiStyleVar_ItemSpacing, cyui::dp(8, 6));
-              if (page_ >= 4) cyui::heading(translated(page_ == 4 ? "Options" : page_ == 5 ? "Automate your scans" : "Tasks & Recycle Bin"), 1);
+              if (page_ >= 4 && page_ <= 6) cyui::heading(translated(page_ == 4 ? "Options" : page_ == 5 ? "Automate your scans" : "Tasks & Recycle Bin"), 1);
               if (page_ == 4) options();
               else if (page_ == 5) integration();
               else if (page_ == 6) tasks();
+              else if (page_ == 7) assistant_content();
               else scanner_.visit([&](const ScanResult& result) {
                   if (result.nodes.empty()) {
                       cyui::space(80);
@@ -325,20 +369,14 @@ void Application::draw() {
             for(NodeId id=0;id<r.nodes.size();++id)if(r.nodes[id].directory&&r.nodes[id].name==utf8(target.filename())&&r.path(id).lexically_normal()==target){open_folder(r,id);break;}
         });
     }
+    desktop_confirm();
     ImGui::End(); cyui::renderNotifications();
     if(!pending_properties_.empty()){auto path=std::move(pending_properties_);pending_properties_.clear();if(!platform::properties(window_,path))cyui::notify(translated("Could not open Windows properties"),cyui::Tone::warning);}
-    if(pending_assistant_){
-        try{
-            GUID id{};if(FAILED(CoCreateGuid(&id)))throw std::runtime_error("Cannot create assistant request");wchar_t name[40];StringFromGUID2(id,name,40);
-            const auto directory=platform::executable_directory()/L"data"/L"assistant"/L"requests";std::filesystem::create_directories(directory);
-            auto file=directory/(std::wstring(name)+L".json");{std::ofstream stream(file);stream<<pending_assistant_->dump();if(!stream)throw std::runtime_error("Cannot create assistant request");}
-            const auto arguments=L"--assistant-context \""+file.wstring()+L"\" --lang "+from_utf8(language_).wstring();
-            wchar_t executable[32768];GetModuleFileNameW(nullptr,executable,32768);
-            if(reinterpret_cast<INT_PTR>(ShellExecuteW(window_,L"open",executable,arguments.c_str(),nullptr,SW_SHOWNORMAL))<=32){
-                std::error_code ignored;std::filesystem::remove(file,ignored);throw std::runtime_error("Cannot open assistant window");
-            }
-        }catch(const std::exception& error){cyui::notify(translated(error.what()),cyui::Tone::error);}
+    if (pending_assistant_ && !assistant_->busy()) {
+        assistant_->disconnect();
+        assistant_context_ = std::move(*pending_assistant_);
         pending_assistant_.reset();
+        enter_assistant();
     }
     // All operations that acquire scanner locks or open native dialogs run after visit().
     if (pending_csv_) { pending_csv_ = false; export_report(false); }
@@ -370,6 +408,7 @@ void Application::sidebar() {
     cyui::space(18); ImGui::SetCursorPosX(cyui::dp(20)); cyui::overline(translated("APPLICATION"));
     if (cyui::sidebarItem(cyui::icon::settings, trLabel("Options").c_str(), page_ == 4)) set_page(4);
     if (cyui::sidebarItem(cyui::icon::code, trLabel("MCP / SDK").c_str(), page_ == 5)) set_page(5);
+    if (cyui::sidebarItem(cyui::icon::document, trLabel("Ask AI").c_str(), page_ == 7)) enter_assistant();
     if (cyui::sidebarItem(cyui::icon::help, trLabel("Documentation").c_str(), false)) help();
     cyui::space(8); ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("v0.2.10  /  %s", translated("Portable / local"));
 }
@@ -566,6 +605,11 @@ void Application::explorer(const ScanResult& r) {
         ImGui::TableSetupColumn(translated("Task"), ImGuiTableColumnFlags_NoSort, 1.7f, 5);
         ImGui::TableSetupScrollFreeze(0, 1); ImGui::TableHeadersRow();
         if(reset_scroll_){ImGui::SetScrollY(0);reset_scroll_=false;}
+        if (desktop_sort_dirty_) {
+            ImGui::TableSetColumnSortDirection(sort_column_,
+                sort_descending_ ? ImGuiSortDirection_Descending : ImGuiSortDirection_Ascending, false);
+            desktop_sort_dirty_ = false;
+        }
         if (auto* specs = ImGui::TableGetSortSpecs(); specs && specs->SpecsDirty && specs->SpecsCount) {
             const auto& sort = specs->Specs[0]; sort_column_ = sort.ColumnUserID; sort_descending_ = sort.SortDirection == ImGuiSortDirection_Descending;
             sorted_.clear(); rows_dirty_=true; specs->SpecsDirty = false;
@@ -857,7 +901,6 @@ void Application::options() {
         ImGui::PushTextWrapPos(0);cyui::textDim("%s",translated("You may redistribute and modify CyDSize under GPLv3. This software comes with no warranty."));ImGui::PopTextWrapPos();
         if(cyui::button(trLabel("Open application license").c_str()))ShellExecuteW(window_,L"open",(platform::executable_directory()/L"licenses"/L"CyDSize-GPL-3.0.txt").c_str(),nullptr,nullptr,SW_SHOWNORMAL);
         cyui::space(8);
-        ImGui::TextUnformatted("CyUI 1.2.0 / Dear ImGui - MIT\nCyDoc 0.1.0 - MIT\nCyToolsCore 0.10.1 - MIT\nnlohmann/json 3.11.3 - MIT\nJetBrains Mono - SIL OFL 1.1");
         if(cyui::button(trLabel("Open license folder").c_str()))platform::reveal(platform::executable_directory()/L"licenses");
         cyui::endSection();
     }
@@ -867,17 +910,12 @@ void Application::options() {
 }
 void Application::integration() {
     ImGui::BeginChild("integration-scroll",{0,0});
+    desktop_controls();
     assistant_settings();
-    ImGui::PushTextWrapPos(0);cyui::textDim("%s",translated("CyDSize exposes the same native scanner through its C++ SDK, Python SDK, CLI and CyToolsCore MCP server."));ImGui::PopTextWrapPos();
+    ImGui::PushTextWrapPos(0);cyui::textDim("%s",translated("CyDSize exposes the same native scanner through the chat, CLI and MCP server."));ImGui::PopTextWrapPos();
     cyui::space(12);cyui::heading(translated("MCP client configuration"));
     auto base=platform::executable_directory();
-    if(!std::filesystem::exists(base/L"app"/L"tool.py")) {
-        auto candidate=base;
-        for(int i=0;i<5&&!candidate.empty();++i,candidate=candidate.parent_path())
-            if(std::filesystem::exists(candidate/L"app"/L"tool.py")){base=candidate;break;}
-    }
-    const auto python=std::filesystem::exists(base/L"runtime"/L"python"/L"python.exe")?base/L"runtime"/L"python"/L"python.exe":base/L"runtime"/L"python"/L"Scripts"/L"python.exe";
-    nlohmann::json config={{"mcpServers",{{"cydsize",{{"command",utf8(python)},{"args",{utf8(base/L"app"/L"tool.py"),"--data-dir",utf8(base/L"data"/L"mcp"),"mcp"}}}}}}};
+    nlohmann::json config={{"mcpServers",{{"cydsize",{{"command",utf8(base/L"cydsize-cli.exe")},{"args",{"mcp"}}}}}}};
     const auto text=config.dump(2);text_readonly("##mcp_config",text,{-1,cyui::dp(270)});
     if(cyui::button(trLabel("Copy configuration").c_str())){ImGui::SetClipboardText(text.c_str());cyui::notify(translated("Copied"));}
     ImGui::SameLine();if(cyui::button(trLabel("Integration guide").c_str()))help("automation");
@@ -885,13 +923,13 @@ void Application::integration() {
     text_readonly("##cpp_example","cydsize::Scanner scanner;\nscanner.start(L\"D:\\\\\");\nscanner.wait();\nauto result = scanner.snapshot();\ncydsize::write_json(result, L\"report.json\");",{-1,cyui::dp(130)});
     ImGui::EndChild();
 }
-void Application::export_report(bool json) {
-    if(scanner_.running()){cyui::notify(translated("Scanning"),cyui::Tone::info);return;}
-    bool available=false;scanner_.visit([&](const auto&r){available=!r.nodes.empty();});if(!available)return;
+std::optional<std::filesystem::path> Application::export_report(bool json) {
+    if(scanner_.running()){cyui::notify(translated("Scanning"),cyui::Tone::info);return std::nullopt;}
+    bool available=false;scanner_.visit([&](const auto&r){available=!r.nodes.empty();});if(!available)return std::nullopt;
     const auto output=platform::choose_file(window_,true,json?L"JSON (*.json)\0*.json\0\0":L"CSV (*.csv)\0*.csv\0\0",json?L"json":L"csv");
-    if(output.empty())return;
-    try{scanner_.visit([&](const auto&r){if(json)write_json(r,output);else write_csv(r,output);});cyui::notify(translated("Export saved"),cyui::Tone::success);}
-    catch(const std::exception&e){cyui::notify(translated(e.what()),cyui::Tone::error);}
+    if(output.empty())return std::nullopt;
+    try{scanner_.visit([&](const auto&r){if(json)write_json(r,output);else write_csv(r,output);});cyui::notify(translated("Export saved"),cyui::Tone::success);return output;}
+    catch(const std::exception&e){cyui::notify(translated(e.what()),cyui::Tone::error);return std::nullopt;}
 }
 std::filesystem::path Application::preferences_path() const{return platform::executable_directory()/L"data"/L"preferences.json";}
 void Application::save_preferences() {
@@ -920,22 +958,22 @@ void Application::load_preferences() {
         const auto path=value.value("path",std::string());if(path.size()<path_.size())strcpy_s(path_.data(),path_.size(),path.c_str());
     }catch(...){language_="en";theme_="navy";}
 }
-void Application::save_configuration() {
-    const auto output=platform::choose_file(window_,true,L"JSON (*.json)\0*.json\0\0",L"json");if(output.empty())return;
+std::optional<std::filesystem::path> Application::save_configuration() {
+    const auto output=platform::choose_file(window_,true,L"JSON (*.json)\0*.json\0\0",L"json");if(output.empty())return std::nullopt;
     try{nlohmann::json value={{"schemaVersion",1},{"application","CyDSize"},{"path",path_.data()},{"threads",scan_options_.threads},{"automaticScanThreads",automatic_scan_threads_},{"maxNodes",scan_options_.max_nodes}};
-        std::ofstream file(output);file<<value.dump(2);file.flush();if(!file)throw std::runtime_error("Cannot save configuration");cyui::notify(translated("Configuration saved"),cyui::Tone::success);
-    }catch(const std::exception&e){cyui::notify(translated(e.what()),cyui::Tone::error);}
+        std::ofstream file(output);file<<value.dump(2);file.flush();if(!file)throw std::runtime_error("Cannot save configuration");cyui::notify(translated("Configuration saved"),cyui::Tone::success);return output;
+    }catch(const std::exception&e){cyui::notify(translated(e.what()),cyui::Tone::error);return std::nullopt;}
 }
-void Application::load_configuration() {
-    const auto input=platform::choose_file(window_,false,L"JSON (*.json)\0*.json\0\0",L"json");if(input.empty())return;
+std::optional<std::filesystem::path> Application::load_configuration() {
+    const auto input=platform::choose_file(window_,false,L"JSON (*.json)\0*.json\0\0",L"json");if(input.empty())return std::nullopt;
     try{std::ifstream file(input);const auto value=nlohmann::json::parse(file);
         if(value.at("schemaVersion")!=1||value.at("application")!="CyDSize")throw std::runtime_error("Unsupported configuration");
         const auto path=value.at("path").get<std::string>();const auto threads=value.at("threads").get<int>();const auto nodes=value.at("maxNodes").get<std::int64_t>();
         if(path.size()>=path_.size()||threads<1||threads>8||nodes<1000||nodes>100000000)throw std::runtime_error("Invalid configuration values");
         strcpy_s(path_.data(),path_.size(),path.c_str());scan_options_.threads=static_cast<unsigned>(threads);scan_options_.max_nodes=static_cast<std::uint32_t>(nodes);
         automatic_scan_threads_=value.value("automaticScanThreads",false);
-        save_preferences();cyui::notify(translated("Configuration loaded"),cyui::Tone::success);
-    }catch(const std::exception&e){cyui::notify(translated(e.what()),cyui::Tone::error);}
+        save_preferences();cyui::notify(translated("Configuration loaded"),cyui::Tone::success);return input;
+    }catch(const std::exception&e){cyui::notify(translated(e.what()),cyui::Tone::error);return std::nullopt;}
 }
 
 #ifdef CYDSIZE_UI_PREVIEW
@@ -943,6 +981,7 @@ void Application::preview_target(const char* key){const auto a=ImGui::GetItemRec
 void Application::preview_input(){
     if(preview_step_>=preview_steps_.size())return;
     const auto& step=preview_steps_[preview_step_];
+    if(step.contains("gate")&&!std::filesystem::exists(preview_data_/from_utf8(step.at("gate"))))return;
     if(step.value("ctrl",false)){
         if(preview_phase_==2)ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl,true);
         if(preview_phase_==6)ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl,false);
@@ -958,7 +997,8 @@ void Application::preview_input(){
 nlohmann::json Application::preview_diagnostics() {
     nlohmann::json value={{"theme",theme_},{"percentageBase",percentage_base_},{"assistantWindow",assistant_window_},{"assistantConfigured",assistant_->configured()},
         {"assistantProviders",assistant_->providers.size()},{"assistantProvider",assistant_->provider},{"assistantState",assistant_->state},{"assistantError",assistant_->error},{"assistantAnswer",assistant_->answer},
-        {"assistantDetectionFrames",preview_detection_frames_},{"assistantConcurrentScanFrames",preview_concurrent_frames_}};
+        {"assistantDetectionFrames",preview_detection_frames_},{"assistantConcurrentScanFrames",preview_concurrent_frames_},
+        {"assistantStreamedFrames",preview_streamed_frames_}};
     value["taskMessage"]=task_message_;value["taskPaused"]=trash_view_.paused;value["inputSteps"]=preview_step_;value["tasks"]=nlohmann::json::array();
     for(const auto& task:trash_view_.entries)value["tasks"].push_back({{"id",task.id},{"state",cydsize::trash_state_name(task.state)},{"inBin",task.in_bin},{"action",task.action==cydsize::TrashAction::restore?"restore":"recycle"},{"error",task.error}});
     double text_contrast=21,map_contrast=21,semantic_contrast=21;const auto& palette=cyui::palette();

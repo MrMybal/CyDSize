@@ -1,65 +1,87 @@
 ---
 id: automation
-title: MCP, CLI and Python
-description: Run native scans from scripts or an assistant using CyToolsCore.
+title: Chat, MCP, CLI and Python
+description: Control the live CyDSize window or run independent scans from scripts and assistants.
 section: Integration
 order: 3
-revision: 5
+revision: 8
 ---
 
-## Ask about a file or folder {#assistant}
+## Use the assistant {#assistant}
 
-Choose **Ask AI** from a row or map tile's context menu. A separate native window keeps the selected item's exact path, type, logical size, counts, timestamps and scan status. For a folder it includes a sample of up to 12 child names and sizes. It can include up to 32 additional selected items within a metadata size budget; the shared selection count is visible in **Shared context**. File contents are not read by CyDSize.
+Open **Ask AI** in the sidebar. From a file, folder or map tile, **Ask AI** opens the same panel with the item's scan metadata. Review **Shared context** before connecting. The selected provider receives that context and any metadata returned by the tools it calls. Choose a provider and model, then use **Connect / New chat** or **Restore conversation**. The panel streams replies and offers Stop while a turn is running.
 
-CyDSize reuses the provider adapters from **CyTools AIChat**. At opening, it detects Codex, Claude Code, Antigravity and OpenCode clients, their existing sign-ins, local Ollama/LM Studio services and API keys already exported in the environment. Detection runs in the background and never sends a question. A ready provider is selected visibly on first use; your later provider/model choice is remembered. If no provider is ready, **MCP / SDK** shows the provider list while keeping the item context. **Detect again** refreshes its states and actual model lists.
+The assistant can run a scan in the open window with its Windows permissions, read scan metadata, navigate pages and folders, select items, change options, and manage Recycle Bin tasks. **Choose a folder for separate scan jobs** applies to scans with retained reports. Codex App Server and the API profiles OpenAI, Anthropic, OpenRouter, Ollama, OpenAI-compatible, LM Studio and llama.cpp receive the shared tool registry with a model that supports tool calls. Other detected clients can answer questions using their supported transport.
 
-Choose **Provider** and **Model**, write your question and press **Send through CyToolsCore**. Codex uses its advertised default model rather than assuming a model name. A native client can use its existing account without an API key. API providers require their own key; their standard endpoints are built in. You can add a key in the selected API provider's masked field. **Provider help** opens the official installation/sign-in guide. Only installed or configured providers can answer; an installed client does not by itself prove model access. A failed request remains an error and is not retried through another provider.
+Detection runs in the background and reports installation or configuration. Actual connection validates access. API keys are reused from the environment or Windows Credential Manager. Keep existing preferences in data/assistant-providers.json. The SDK stores new conversations privately in data/assistant/conversations. **API context limit** reduces the input window for host-managed histories. The saved transcript is retained and native clients manage their own context.
 
-CyToolsCore runs locally inside the owned companion and manages the session, job, cancellation and cleanup. No Core server, URL, client token, operation ID or prompt-field setup is required. The companion is included in the portable folder and uses its private Python runtime. Questions run independently of the disk explorer; **Cancel request** cancels the Core job, and closing the window closes its owned process tree. The question and metadata reach the chosen provider under that provider's account and terms. CyDSize itself reads no file contents for this feature.
+## Control the open window {#desktop}
 
-Non-secret choices are saved in `data/assistant-providers.json`. API keys are read from the existing environment or Windows Credential Manager; new keys never enter Core job parameters, command lines or exported preferences. CLI accounts remain managed by their own client. Provider support here covers the four agent clients, Ollama, a local OpenAI-compatible server such as LM Studio, OpenAI API, Claude API and OpenRouter. Full AIChat features such as its managed GGUF and speech engines are outside this integration.
+For an external assistant or script, start the window's MCP service in **MCP / SDK → Control the open window → Start desktop MCP**. Copy the desktop MCP configuration into a client that supports Streamable HTTP and the Authorization header. The endpoint is on IPv4 loopback, and each service start generates a new token. Any local client with that token can use the window's permissions. Opening the integrated chat does not require starting the service.
+
+For a terminal, copy the access token from the same page and replace PORT with the number displayed in CyDSize. This example inspects the current state and opens the Largest files page.
+
+    $env:CYMCP_TOKEN = (Get-Clipboard -Raw).Trim()
+    .\cydsize-cli.exe --connect http://127.0.0.1:PORT/v1 list-operations
+    .\cydsize-cli.exe --connect http://127.0.0.1:PORT/v1 invoke desktop_state
+    '{"action":"page","page":"largest"}' | Set-Content -Encoding utf8 desktop-args.json
+    .\cydsize-cli.exe --connect http://127.0.0.1:PORT/v1 invoke desktop_navigate --params-file desktop-args.json
+    Remove-Item Env:\CYMCP_TOKEN
+
+| Operation | Purpose |
+| --- | --- |
+| desktop_state, desktop_scan | Read the active window state or start and stop its displayed scan. |
+| desktop_items | Read metadata for items, folders, largest files, file types, and scan issues. |
+| desktop_navigate, desktop_settings | Navigate, select items, and change filters, sorting, layout, appearance and scan options. |
+| desktop_tasks, desktop_task_action | Read Recycle Bin history, pause and cancel tasks, or request recycling, restoration, retry and resume. |
+| desktop_action | Request exports, configuration file dialogs and Explorer menu changes, or open item properties, Explorer, and help. |
+| desktop_assistant | Inspect and discover providers, change provider or model settings, cancel a turn, and request connecting, restoring a conversation or disconnecting. |
+| desktop_confirmation | Read the result of a request waiting for local approval. |
+
+Use the current `scanId` and node IDs from `desktop_state` and `desktop_items` when acting on scanned items. Review recycling, restoration, retries, resuming pending operations, exports, configuration file dialogs, Explorer menu changes and assistant connection requests in the CyDSize window. These calls return `awaiting_confirmation` and a `requestId` you can pass to `desktop_confirmation`. For a Recycle Bin request, approval enqueues the task. Check its progress with `desktop_tasks`. Windows dialogs let you choose the files and destinations. Use **Stop desktop MCP** to close external access to the open window.
 
 ## Native command line {#cli}
 
-Run these commands from the portable application directory. Replace the example directory with your actual target. Paths containing spaces must be quoted.
+Launch from the portable directory. Use absolute paths for registry scan arguments. The existing scan command retains its original flags and JSON output.
 
-```powershell
-.\cydsize-cli.exe drives
-.\cydsize-cli.exe scan "D:\Projects" --threads 2 --limit 100 --json report.json --csv report.csv
-```
+    .\cydsize-cli.exe --help
+    .\cydsize-cli.exe drives
+    .\cydsize-cli.exe scan "D:\Projects" --threads 2 --json report.json --csv report.csv
+    .\cydsize-cli.exe list-operations
+    .\cydsize-cli.exe describe scan_directory
+    '{"path":"D:\\Projects","maxNodes":10000}' | Set-Content -Encoding utf8 args.json
+    .\cydsize-cli.exe invoke scan_directory --params-file args.json
 
-The CLI prints the JSON summary to stdout. `--progress` writes JSON progress messages to stderr. `--max-nodes` controls the retained-entry limit. Exit codes are 0 for completion, 1 for failure, 3 for a node-limited partial scan and 130 for cancellation. Access errors in subfolders are reported through `partial` and `errorCount`, even when the exit code is 0.
-
-## Python SDK {#python}
-
-The portable distribution includes a private Python runtime, the SDK and CyToolsCore. Set the native executable explicitly when using another Python installation. The SDK itself has no third-party dependencies.
-
-```python
-from cydsize import Client
-
-client = Client(executable=r"D:\Apps\CyDSize\cydsize-cli.exe")
-print(client.drives())
-result = client.scan(r"D:\Projects", threads=2, limit=20,
-                     json_output="report.json", csv_output="report.csv")
-print(result["totalBytes"], result["partial"])
-```
-
-`Client.scan` also accepts `max_nodes` and a `check_cancelled` callback. Raising from that callback stops and reaps the owned native process before propagating the exception. Errors launching a scan raise `ScanError`, `ValueError` or `OSError`.
+Commands emit JSON on stdout, errors on stderr. The legacy scan has exit codes 0 (done), 1 (failure), 3 (entry limit) and 130 (cancelled). Invoke returns 0 for completed jobs including partial reports, 1 for a failed call or job and 130 for cancellation. Check summary.partial and summary.state. Use --params for inline JSON, or --params-file for reliable shell quoting. --data-dir selects a local job store and allows another CLI process to read results by ID. The standalone scanner and its automation store are independent of which folder is open in the graphical explorer.
 
 ## MCP configuration {#mcp}
 
-Open **MCP / SDK** in the application and copy the generated configuration into your MCP client. It points to the private Python runtime, `app/tool.py` and a dedicated data directory. The portable package also includes `mcp-config.json` with paths for its current location. Regenerate the configuration after moving the folder.
+Copy the stdio configuration from **MCP / SDK**. It includes the current path to `cydsize-cli.exe` and the arguments `["mcp"]`. If you use the portable `mcp-config.json` template, set `command` to the full path to the executable on your machine. Standard input/output is a private connection launched by the MCP client under its Windows account.
 
-CyToolsCore exposes `op_list_drives` and `op_scan_directory`. Operations start asynchronous jobs. Poll `cy_get_job` with the returned `jobId`, or cancel with `cy_cancel_job`. For the scan operation, use this parameter envelope:
+For a separately running instance, set CYMCP_TOKEN (a random token of at least 32 characters), run cydsize-cli.exe serve --port 8766 and connect to http://127.0.0.1:8766/mcp with a Bearer header. A terminal can use --connect http://127.0.0.1:8766/v1 to address that instance. Use the same token. The HTTP service binds only to IPv4 loopback.
 
-```json
-{"parameters":{"path":"D:\\Projects","threads":2,"limit":100}}
-```
+| Operation | Purpose |
+| --- | --- |
+| list_drives, op_list_drives | Read Windows volume metadata. |
+| scan_directory | Run a native scan and return a retained job. |
+| op_scan_directory | Start a job immediately. Pass {"parameters":{"path":"D:\\Projects"}}. |
+| cy_get_job, cy_cancel_job | Poll progress or cancel by jobId. A stopped server leaves interrupted work recorded and the SDK does not replay it. |
+| read_report | Retrieve the complete existing JSON or CSV with offset and nextOffset. |
+| open_report_resource, read_report_resource | Open a private SDK result URI and follow its chunks. MCP clients can also use resources/read. |
+| cy_export_job, cy_finish_task | Export completed reports to a new directory with --allow-export, or explicitly remove the server's retained outputs. Provide jobId to clean a prior run. |
 
-When you omit `maxNodes`, MCP fits the limit to the runtime's memory budget, up to 80 million entries. The summary's `maxNodes` field reports the effective limit. The runtime rejects an explicit limit that exceeds the budget before starting the scan.
+Use --read-only on CLI or MCP to deny scans, cancellation, cleanup and export. The live jobs use Windows account permissions. Job metadata and reports are stored in data/automation/jobs by default, privately for the Windows user. They survive reconnects and restart. When a full JSON summary exceeds 256 KiB, the inline summary contains totals and the complete file stays accessible. A generated CSV is bounded to 4 GiB. The automatic maxNodes uses available memory up to 80 million nodes. Reports use the same native scanners and counting rules as the graphical explorer.
 
-The target is inspected in place: it is not copied into task storage. The runtime account must already have permission to read the target directories. Reports are created inside the job's private output directory.
+Optional global flags go before the command. --compact switches MCP discovery to the SDK search/describe/call tools. The standard catalogue and CLI discovery remain available. --cache-ttl sets the discovery TTL in seconds for clients that support it. Live jobs are checked through cy_get_job and only immutable report snapshots are exposed as SDK resources. --spool allows report snapshots larger than 1 MiB to use a private disk cache of up to 1 GiB, with a default 30-minute TTL and at most 32 entries. Use --report-ttl SECONDS to tune resource retention independently. search_help uses the SDK’s literal grep over cydsize://help/automation. Expired references can be reopened from the retained report. --metrics FILE writes only operation names, sizes, timings and statuses to private JSONL. This application does not connect external application tools to the chat.
 
-The result contains the same JSON summary as the native CLI, plus paths to JSON and full-tree CSV reports. MCP tasks are temporary. Preserve wanted results using `cy_export_job` before calling `cy_finish_task` or closing the MCP session. The SDK's schema and job lifecycle come from the actual CyToolsCore runtime used by CyDoc Studio.
+## Python SDK and upgrades {#python}
 
-See the [C++ API](doc:cpp-sdk) to embed scanning directly in another native application.
+Client.scan and Client.drives continue to execute the native CLI. The portable includes CPython's standard library for existing Python scripts and the old app/tool.py entry point. MCP and chat themselves use native code.
+
+To recover reports still present in a previous SQLite job store, run the command below from the upgraded portable. It reads the database and reports without changing the source. It imports completed jobs by their original ID, marks unfinished jobs interrupted, and lists prior report files already cleaned by the old runtime as unavailable.
+
+    .\runtime\python\python.exe app/tool.py migrate-reports data/mcp
+
+Then use invoke cy_get_job with the original jobId. The compatibility launcher forwards common automation commands to the native CLI. For HTTP or JSONL clients use the documented native protocol and CYMCP_TOKEN. Legacy client issuance, shared sessions, import-file and resource reservation APIs are specific to the previous runtime and have no corresponding operation in CyDSize.
+
+See the [C++ API](doc:cpp-sdk) to embed scanning directly.

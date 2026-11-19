@@ -4,7 +4,7 @@ title: Welcome to CyDSize
 description: Find the folders and files taking up space on your Windows drives.
 section: Guides
 order: 0
-revision: 7
+revision: 8
 ---
 
 ## Your disk at a glance {#getting-started}
@@ -28,7 +28,7 @@ Folders have a filled yellow folder icon; files have a blue page icon with a fol
 
 Use **Percentage base** above the list to choose **Filtered contents** (the default), **Whole folder** or **Entire scan**. The denominator is displayed beside the choice and is remembered. See [Understanding sizes](doc:sizes#map) for the counting rules.
 
-Right-click a file, folder or map tile and choose **Windows properties** to open the native Windows dialog, or press Alt+Enter. **Ask AI** opens a separate window with the item's exact path and scan metadata. It automatically detects the AIChat providers and reuses their existing sign-ins through a local CyToolsCore job. If none is ready, the window opens the **MCP / SDK** provider list with the context preserved. See [Assistant configuration](doc:automation#assistant).
+The **Ask AI** entry opens the CyDSize chat with the item's scan metadata. The sidebar opens the same panel. See [Assistant configuration](doc:automation#assistant).
 
 The one-line status bar at the bottom shows the scan state, logical total, file/folder counts and duration. An error count opens **Scan issues**. The folder currently being scanned appears in the remaining space or its tooltip.
 

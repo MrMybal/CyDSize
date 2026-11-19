@@ -12,6 +12,7 @@
 #include <wrl/client.h>
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstdint>
 #include <stdexcept>
@@ -112,9 +113,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     std::filesystem::path preview_providers;
     std::string preview_question;
     bool preview_detect=false;
+    bool preview_desktop=false;
     std::filesystem::path preview_input;
 #endif
-    bool show_map=false,show_details=false,panels_requested=false;
+    bool show_map=false,show_details=false,panels_requested=false,start_desktop_mcp=false;
     int capture_width=1440,capture_height=940;
     for(int i=1;i<count;++i){
         const std::wstring option(args[i]);
@@ -124,9 +126,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
         else if(i+1<count&&option==L"--capture-providers")preview_providers=args[++i];
         else if(i+1<count&&option==L"--capture-ask")preview_question=cydsize::utf8(args[++i]);
         else if(option==L"--capture-detect")preview_detect=true;
+        else if(option==L"--capture-desktop")preview_desktop=true;
         else if(i+1<count&&option==L"--capture-input")preview_input=args[++i];
 #endif
         else if(i+1<count&&option==L"--assistant-context")assistant_context=args[++i];
+        else if(option==L"--desktop-mcp")start_desktop_mcp=true;
         else if(i+1<count&&option==L"--percentage-base")percentage_base=cydsize::utf8(args[++i]);
         else if(i+1<count&&option==L"--view")view=cydsize::utf8(args[++i]);
         else if(i+1<count&&option==L"--filter-types")types=cydsize::utf8(args[++i]);
@@ -182,17 +186,26 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
         app.set_type_filters(types);app.set_initial_folder(initial_folder);
         if(!percentage_base.empty())app.set_percentage_base(percentage_base=="scan"?2:percentage_base=="folder"?1:0);
         app.set_page(page);
+        if(start_desktop_mcp)app.enable_desktop_mcp();
 #ifdef CYDSIZE_UI_PREVIEW
         app.preview_select(preview_selection);
         if(!preview_providers.empty()){std::ifstream stream(preview_providers);app.preview_providers(nlohmann::json::parse(stream));}
         if(preview_detect||!preview_question.empty())app.preview_run_assistant(preview_question);
         if(!preview_input.empty()){std::ifstream stream(preview_input);app.preview_script(nlohmann::json::parse(stream));}
+        const auto desktop_stop=history_directory/L"desktop-stop";
+        if(preview_desktop){
+            app.enable_desktop_mcp();
+            const auto connection=app.preview_desktop_connection().dump();
+            const auto stream=cymcp::open_private_output_file(history_directory/L"desktop-connection.json");
+            if(std::fwrite(connection.data(),1,connection.size(),stream.get())!=connection.size())
+                throw std::runtime_error("Cannot write preview connection");
+        }
 #endif
         bool done=false;int stable_frames=0;const auto began=std::chrono::steady_clock::now();
         while(!done){
             MSG message;while(PeekMessageW(&message,nullptr,0,0,PM_REMOVE)){TranslateMessage(&message);DispatchMessageW(&message);if(message.message==WM_QUIT)done=true;}if(done)break;
             if(resize_width&&resize_height){render_target_view.Reset();if(FAILED(swap_chain->ResizeBuffers(0,resize_width,resize_height,DXGI_FORMAT_UNKNOWN,0))||!create_target())throw std::runtime_error("Cannot resize Direct3D surface");resize_width=resize_height=0;}
-            if(!capture_mode&&IsIconic(window)){Sleep(30);continue;}
+            if(!capture_mode&&IsIconic(window)){app.pump_desktop();Sleep(30);continue;}
             ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();
 #ifdef CYDSIZE_UI_PREVIEW
             app.preview_input();
@@ -202,7 +215,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
             const auto clear=cyui::vec(cyui::palette().bg0);const float color[]={clear.x,clear.y,clear.z,clear.w};device_context->ClearRenderTargetView(render_target_view.Get(),color);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
             if(capture_mode){
-                stable_frames=app.scanning()?0:stable_frames+1;
+                bool pending=app.scanning();
+#ifdef CYDSIZE_UI_PREVIEW
+                pending=pending||(preview_desktop&&!std::filesystem::exists(desktop_stop));
+#endif
+                stable_frames=pending?0:stable_frames+1;
                 if(stable_frames>=30){if(!save_capture(capture_path))exit_code=2;
 #ifdef CYDSIZE_UI_PREVIEW
                     std::ofstream diagnostics(history_directory/L"capture-diagnostics.json");diagnostics<<app.preview_diagnostics().dump(2);
@@ -214,7 +231,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
             if(present==DXGI_ERROR_DEVICE_REMOVED||present==DXGI_ERROR_DEVICE_RESET)throw std::runtime_error("Direct3D device disconnected");
             if(capture_mode||present==DXGI_STATUS_OCCLUDED)Sleep(10);
         }
-    }catch(const std::exception& e){if(!capture_mode)MessageBoxW(window,cydsize::from_utf8(app_locale::message(e.what())).c_str(),L"CyDSize",MB_OK|MB_ICONERROR);exit_code=1;}
+    }catch(const std::exception& error){
+        if(capture_mode)std::fprintf(stderr,"%s\n",error.what());
+        else MessageBoxW(window,cydsize::from_utf8(app_locale::message(error.what())).c_str(),L"CyDSize",MB_OK|MB_ICONERROR);
+        exit_code=1;
+    }
     ImGui_ImplDX11_Shutdown();ImGui_ImplWin32_Shutdown();ImGui::DestroyContext();
     render_target_view.Reset();swap_chain.Reset();device_context.Reset();device.Reset();DestroyWindow(window);UnregisterClassW(wc.lpszClassName,instance);
     if(wc.hIcon)DestroyIcon(wc.hIcon);if(wc.hIconSm)DestroyIcon(wc.hIconSm);

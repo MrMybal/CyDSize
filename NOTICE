@@ -13,4 +13,5 @@ FITNESS FOR A PARTICULAR PURPOSE. See LICENSE for the full terms.
 Third-party components retain their own licenses and copyright notices;
 see licenses/THIRD_PARTY.md and the accompanying license texts.
 
-The AI assistant reuses the provider subset of CyTools AIChat by Cyberalien, under GPL-3.0-only. See app/assistant_vendor/SOURCE.json, its LICENSE and licenses/CyTools-AIChat-GPL-3.0.txt.
+The native automation and chat use CyMCPSDK under the MIT license.
+See dependencies.lock.json for the exact source revisions.

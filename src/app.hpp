@@ -4,18 +4,22 @@
 #include <windows.h>
 #include <imgui.h>
 #include <array>
+#include <deque>
 #include <unordered_map>
 #include <unordered_set>
 #include <memory>
 #include <optional>
 #include "explorer_model.hpp"
 #include "assistant_core.hpp"
+#include "desktop_transport.hpp"
 
 class Application {
 public:
     explicit Application(HWND window, bool capture = false, const std::filesystem::path& history_directory = {}, bool assistant_window = false);
     ~Application();
     void draw();
+    void pump_desktop();
+    void enable_desktop_mcp();
     void scan(const std::filesystem::path& path);
     bool scanning() const {
 #ifdef CYDSIZE_UI_PREVIEW
@@ -32,9 +36,10 @@ public:
     void set_percentage_base(int value) { percentage_base_=std::clamp(value,0,2);sorted_.clear();rows_dirty_=true;map_scope_=cydsize::no_node; }
     void load_assistant_context(const std::filesystem::path& path);
 #ifdef CYDSIZE_UI_PREVIEW
+    nlohmann::json preview_desktop_connection() const { return desktop_->connection_info(); }
     void preview_select(const std::string& names) { preview_selection_=names; }
     void preview_providers(const nlohmann::json& values) { assistant_->preview_providers(values); }
-    void preview_run_assistant(const std::string& prompt) { preview_question_=prompt;assistant_->start("",nlohmann::json::object(),true); }
+    void preview_run_assistant(const std::string& prompt);
     nlohmann::json preview_diagnostics();
     void preview_script(const nlohmann::json& values){preview_steps_=values;}
     void preview_input();
@@ -70,7 +75,7 @@ private:
     void cancel_tasks(const std::vector<std::string>& ids);
     void retry_recycling(const cydsize::TrashEntry& entry);
     void task_feedback(const char* message,std::size_t count=0);
-    void export_report(bool json);
+    std::optional<std::filesystem::path> export_report(bool json);
     void browse();
     void help(const char* page = "overview");
     void refresh_cache(const cydsize::ScanResult& result);
@@ -84,22 +89,55 @@ private:
     void assistant_settings();
     void assistant_selector();
     void assistant_window();
+    void assistant_content();
+    void enter_assistant();
+    void desktop_controls();
+    void desktop_confirm();
+    void start_scan(const std::filesystem::path& path, bool reveal_explorer);
+    void ensure_desktop();
+    nlohmann::json desktop_operation(const std::string& name, const nlohmann::json& args);
+    nlohmann::json desktop_state();
+    nlohmann::json desktop_items(const nlohmann::json& args);
+    nlohmann::json desktop_navigate(const nlohmann::json& args);
+    nlohmann::json desktop_tasks(const nlohmann::json& args);
+    nlohmann::json desktop_task_action(const nlohmann::json& args);
+    nlohmann::json desktop_action(const nlohmann::json& args);
+    nlohmann::json desktop_assistant(const nlohmann::json& args);
+    nlohmann::json desktop_settings(const nlohmann::json& args);
+    nlohmann::json confirm_desktop_action(const char* title, std::vector<std::string> targets,
+                                         std::function<nlohmann::json()> execute);
+    void check_scan_id(const nlohmann::json& args, bool required) const;
     const std::vector<cydsize::NodeId>& sorted(const cydsize::ScanResult& result, cydsize::NodeId id);
     void save_preferences();
     void load_preferences();
-    void save_configuration();
-    void load_configuration();
+    std::optional<std::filesystem::path> save_configuration();
+    std::optional<std::filesystem::path> load_configuration();
     std::filesystem::path preferences_path() const;
     HWND window_;
     ImTextureID logo_ = 0;
     bool assistant_window_ = false,assistant_config_ = false;
     std::unique_ptr<AssistantCore> assistant_;
-    nlohmann::json assistant_context_;
-    std::array<char,32768> assistant_prompt_{};
+    nlohmann::json assistant_context_ = nlohmann::json::object();
     std::optional<nlohmann::json> pending_assistant_;
+    struct DesktopApproval {
+        std::string id;
+        const char* title;
+        std::vector<std::string> targets;
+        std::function<nlohmann::json()> execute;
+        cymcp::Clock::time_point expires;
+        bool opened = false;
+    };
+    std::unique_ptr<DesktopTransport> desktop_;
+    std::filesystem::path desktop_data_;
+    std::string desktop_scan_id_;
+    std::optional<DesktopApproval> desktop_approval_;
+    std::deque<nlohmann::json> desktop_outcomes_;
 #ifdef CYDSIZE_UI_PREVIEW
     std::string preview_selection_;
     std::string preview_question_;
+    std::filesystem::path preview_data_;
+    bool preview_cancel_question_=false;
+    unsigned preview_streamed_frames_=0;
     unsigned preview_detection_frames_=0,preview_concurrent_frames_=0;
     nlohmann::json preview_steps_=nlohmann::json::array();
     std::unordered_map<std::string,ImVec2> preview_targets_;
@@ -118,6 +156,7 @@ private:
     int page_ = 0, sort_column_ = 1;
     int percentage_base_ = 0;
     bool sort_descending_ = true, was_running_ = false, show_only_folders_ = false;
+    bool desktop_sort_dirty_ = false;
     bool show_map_ = false, show_details_ = false;
     bool folder_view_ = false, row_folder_view_ = false, reset_scroll_ = false;
     explorer_model::Navigation navigation_;

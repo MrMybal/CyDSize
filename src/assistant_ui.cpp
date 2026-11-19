@@ -29,6 +29,7 @@ void Application::ask_ai(const cydsize::ScanResult& result,cydsize::NodeId id){
 void Application::load_assistant_context(const std::filesystem::path& path){
     std::ifstream stream(path);if(!stream)throw std::runtime_error("Cannot read assistant context");
     assistant_context_=nlohmann::json::parse(stream);
+    if(!assistant_context_.is_object())throw std::runtime_error("Cannot read assistant context");
     stream.close();
     const auto requests=platform::executable_directory()/L"data"/L"assistant"/L"requests";
     if(path.parent_path().lexically_normal()==requests.lexically_normal()){std::error_code ignored;std::filesystem::remove(path,ignored);}
@@ -48,25 +49,45 @@ void Application::assistant_selector(){
     selected=assistant_->selected_provider();
     if(selected){
         ImGui::SameLine();app_ui::badge(label(selected->value("status",std::string("Unavailable")).c_str()),selected->value("available",false)?cyui::Tone::success:cyui::Tone::warning);
-        const auto models=selected->value("models",nlohmann::json::array());
-        cyui::textDim("%s",label("Model"));ImGui::SameLine();ImGui::SetNextItemWidth(cyui::dp(330));
-        if(ImGui::BeginCombo("##assistant-model",assistant_->model[0]?assistant_->model.data():label("Provider default"))){
-            if(!selected->value("requiresModel",false)&&ImGui::Selectable(label("Provider default"),!assistant_->model[0])){assistant_->model[0]=0;persist();}
-            for(const auto& item:models){const auto id=item.value("id",std::string());if(ImGui::Selectable(id.c_str(),id==assistant_->model.data())){strncpy_s(assistant_->model.data(),assistant_->model.size(),id.c_str(),_TRUNCATE);persist();}}
-            ImGui::EndCombo();
+        const auto discovered = selected->value("models", nlohmann::json::array());
+        const auto& current = assistant_->chat_state();
+        const auto& models = current.provider_id == assistant_->provider && !current.models.empty()
+            ? current.models : discovered;
+        ImGui::AlignTextToFramePadding();
+        cyui::textDim("%s", label("Model ID"));
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(cyui::dp(245));
+        if (ImGui::InputTextWithHint("##assistant-model", label("Provider default"), assistant_->model.data(),
+                assistant_->model.size(), ImGuiInputTextFlags_EnterReturnsTrue)) persist();
+        if (!models.empty()) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(cyui::dp(180));
+            if (ImGui::BeginCombo("##model-catalogue", label("Available models"))) {
+                if (ImGui::Selectable(label("Provider default"), !assistant_->model[0])) {
+                    assistant_->model[0] = 0;
+                    persist();
+                }
+                for (const auto& model : models) {
+                    const auto id = model.value("id", std::string{});
+                    if (!id.empty() && ImGui::Selectable(id.c_str(), id == assistant_->model.data())) {
+                        strncpy_s(assistant_->model.data(), assistant_->model.size(), id.c_str(), _TRUNCATE);
+                        persist();
+                    }
+                }
+                ImGui::EndCombo();
+            }
         }
-        if(models.empty())cyui::textDim("%s",label("Uses the model already configured in the provider."));
     }
 }
 void Application::assistant_settings(){
     assistant_->poll();
     if(!assistant_->detection_started&&!capture_){
-        try{assistant_->start("",nlohmann::json::object(),true);}catch(const std::exception& error){assistant_->detection_started=true;assistant_->error=error.what();}
+        try{assistant_->discover();}catch(const std::exception& error){assistant_->detection_started=true;assistant_->error=error.what();}
     }
     cyui::heading(label("AI providers"),2);
-    ImGui::PushTextWrapPos(0);cyui::textDim("%s",label("Installed clients and existing sign-ins are detected automatically, as in CyAIChat. CyToolsCore runs the tasks internally."));ImGui::PopTextWrapPos();
+    ImGui::PushTextWrapPos(0);cyui::textDim("%s",label("CyMCPSDK detects installed clients and configured providers. Connection validates access."));ImGui::PopTextWrapPos();
     {cyui::ScopedDisabled disabled(assistant_->busy()||capture_);
-        if(cyui::button(cyui::trLabel("Detect again").c_str())){try{assistant_->start("",nlohmann::json::object(),true);}catch(const std::exception& error){assistant_->error=error.what();}}
+        if(cyui::button(cyui::trLabel("Detect again").c_str())){try{assistant_->discover();}catch(const std::exception& error){assistant_->error=error.what();}}
     }
     if(assistant_->detecting()){ImGui::SameLine();cyui::textDim("%s",label("Detecting providers"));}
     if(!assistant_->providers.empty()&&ImGui::BeginTable("providers",3,ImGuiTableFlags_RowBg|ImGuiTableFlags_BordersInnerH|ImGuiTableFlags_SizingStretchProp)){
@@ -84,7 +105,7 @@ void Application::assistant_settings(){
             ImGui::InputText("##provider-api-key",assistant_->api_key.data(),assistant_->api_key.size(),ImGuiInputTextFlags_Password);
             cyui::textDim("%s",label("Existing environment keys are reused. New keys stay in Windows Credential Manager."));
             cyui::ScopedDisabled disabled(capture_||assistant_->busy()||!assistant_->api_key[0]);
-            if(cyui::button(cyui::trLabel("Save API key").c_str())){try{assistant_->save_key();assistant_->start("",nlohmann::json::object(),true);}catch(const std::exception& error){assistant_->error=error.what();}}
+            if(cyui::button(cyui::trLabel("Save API key").c_str())){try{assistant_->save_key();assistant_->discover();}catch(const std::exception& error){assistant_->error=error.what();}}
         }else if(item->value("kind",std::string())=="session"){
             cyui::textDim("%s",label("Uses the account already signed in to the installed client. No API key or server URL is required."));
         }
@@ -93,39 +114,98 @@ void Application::assistant_settings(){
     }
     if(!assistant_->error.empty())cyui::callout(cyui::Tone::error,label(assistant_->error.c_str()));
 }
-void Application::assistant_window(){
-    assistant_->poll();
+
 #ifdef CYDSIZE_UI_PREVIEW
-    if(!preview_question_.empty()&&!assistant_->busy()&&assistant_->configured()){
-        auto prompt=std::move(preview_question_);preview_question_.clear();
-        strncpy_s(assistant_prompt_.data(),assistant_prompt_.size(),prompt.c_str(),_TRUNCATE);assistant_->start(prompt,assistant_context_);
+void Application::preview_run_assistant(const std::string& prompt) {
+    if (prompt.empty()) {
+        assistant_->discover();
+        return;
+    }
+    ensure_desktop();
+    const auto fixture = nlohmann::json::parse(prompt);
+    preview_cancel_question_ = fixture.value("cancel", false);
+    preview_question_ = nlohmann::json{{"path", fixture.at("path")}}.dump();
+    assistant_->preview_fixture(preview_data_, fixture.value("ollamaEndpoint", ""));
+    assistant_->approved_root = cydsize::from_utf8(fixture.at("path"));
+    assistant_->open(assistant_context_, false);
+}
+#endif
+
+void Application::assistant_content() {
+    if (!assistant_window_ && !desktop_) {
+        try { ensure_desktop(); }
+        catch (const std::exception& error) { cyui::callout(cyui::Tone::error, error.what()); return; }
+    }
+    if (!assistant_->detection_started && !capture_) assistant_->discover();
+#ifdef CYDSIZE_UI_PREVIEW
+    if (!preview_question_.empty() && assistant_->connected() && !assistant_->busy()) {
+        assistant_->send(std::move(preview_question_));
+        preview_question_.clear();
+    }
+    if (assistant_->busy() && assistant_->answer == "Scanning fixture...") {
+        ++preview_streamed_frames_;
+        if (preview_cancel_question_) {
+            assistant_->cancel();
+            preview_cancel_question_ = false;
+        }
     }
 #endif
-    if(!assistant_->detection_started&&!capture_){try{assistant_->start("",nlohmann::json::object(),true);}catch(const std::exception& error){assistant_->detection_started=true;assistant_->error=error.what();}}
-    auto* viewport=ImGui::GetMainViewport();ImGui::SetNextWindowPos(viewport->WorkPos);ImGui::SetNextWindowSize(viewport->WorkSize);
-    ImGui::Begin("CyDSize###assistant",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings);
-    const auto item=assistant_context_.value("item",nlohmann::json::object());
-    const bool settings=assistant_config_||(assistant_->detected&&!assistant_->configured());
-    if(settings){
-        cyui::heading(label("MCP / SDK"),1);ImGui::TextWrapped("%s",item.value("path",std::string()).c_str());
+    cyui::heading(label("Ask AI"), 1);
+    ImGui::SameLine();
+    if (cyui::button(cyui::trLabel("AI providers").c_str())) assistant_config_ = !assistant_config_;
+    const auto item = assistant_context_.value("item", nlohmann::json::object());
+    const auto path = item.value("path", std::string{});
+    if (!path.empty()) ImGui::TextWrapped("%s", path.c_str());
+    if (assistant_config_) {
         assistant_settings();
-        if(assistant_->configured()&&cyui::primaryButton(cyui::trLabel("Return to question").c_str()))assistant_config_=false;
-    }else{
-        cyui::heading(label("Ask AI"),1);ImGui::SameLine();if(cyui::button(cyui::trLabel("AI providers").c_str()))assistant_config_=true;
-        ImGui::TextWrapped("%s",item.value("path",std::string()).c_str());
-        {cyui::ScopedDisabled disabled(assistant_->busy());assistant_selector();}
-        ImGui::PushTextWrapPos(0);cyui::textDim("%s",label("The exact path and scan metadata accompany your question. File contents are not read."));ImGui::PopTextWrapPos();
-        if(ImGui::CollapsingHeader(label("Shared context"))){auto text=assistant_context_.dump(2);std::vector<char> buffer(text.begin(),text.end());buffer.push_back(0);ImGui::InputTextMultiline("##assistant-context",buffer.data(),buffer.size(),{-1,cyui::dp(150)},ImGuiInputTextFlags_ReadOnly);}
-        cyui::textDim("%s",label("Your question"));ImGui::InputTextMultiline("##question",assistant_prompt_.data(),assistant_prompt_.size(),{-1,cyui::dp(120)});
-        {cyui::ScopedDisabled disabled(assistant_->busy()||!assistant_->configured()||!assistant_prompt_[0]||capture_);
-            if(cyui::primaryButton(cyui::trLabel("Send through CyToolsCore").c_str())){try{assistant_->start(assistant_prompt_.data(),assistant_context_);}catch(const std::exception& error){assistant_->error=error.what();}}
-        }
-        ImGui::SameLine();{cyui::ScopedDisabled disabled(!assistant_->busy());if(cyui::button(cyui::trLabel("Cancel request").c_str()))assistant_->cancel();}
-        if(!assistant_->state.empty()){ImGui::SameLine();cyui::textDim("%s",label(assistant_->detecting()?"Detecting providers":assistant_->state.c_str()));}
-        if(!assistant_->error.empty())cyui::callout(cyui::Tone::error,label(assistant_->error.c_str()));
-        cyui::space(8);cyui::textDim("%s",label("Answer"));std::vector<char> answer(assistant_->answer.begin(),assistant_->answer.end());answer.push_back(0);
-        ImGui::InputTextMultiline("##assistant-answer",answer.data(),answer.size(),{-1,std::max(cyui::dp(90),ImGui::GetContentRegionAvail().y-cyui::dp(34))},ImGuiInputTextFlags_ReadOnly);
-        if(cyui::button(cyui::trLabel("Copy answer").c_str()))ImGui::SetClipboardText(assistant_->answer.c_str());
+        return;
     }
-    ImGui::End();cyui::renderNotifications();
+    {
+        cyui::ScopedDisabled disabled(assistant_->busy() || capture_);
+        assistant_selector();
+        if (cyui::button(cyui::trLabel(assistant_window_ ? "Choose a folder for assistant scans" : "Choose a folder for separate scan jobs").c_str())) {
+            auto directory = platform::choose_folder(window_);
+            if (!directory.empty()) assistant_->approve_folder(std::move(directory));
+        }
+        if (!assistant_->approved_root.empty()) {
+            ImGui::SameLine();
+            if (cyui::button(cyui::trLabel("Clear scan permission").c_str())) assistant_->approve_folder({});
+        }
+        const auto root = cydsize::utf8(assistant_->approved_root);
+        if (!root.empty()) ImGui::TextWrapped("%s", root.c_str());
+        else if (assistant_window_) ImGui::TextWrapped("%s", label("Assistant scans require a folder selected here."));
+        else cyui::textDim("%s", label("The assistant can control this window."));
+        ImGui::SetNextItemWidth(cyui::dp(110));
+        if (ImGui::InputInt(cyui::trLabel("API context limit (KiB, 0 = full)").c_str(),
+                          &assistant_->context_kib, 64, 256))
+            assistant_->context_kib = std::clamp(assistant_->context_kib, 0, 8192);
+        cyui::ScopedDisabled unavailable(!assistant_->configured());
+        if (cyui::primaryButton(cyui::trLabel("Connect / New chat").c_str())) {
+            try { assistant_->open(assistant_context_, false); }
+            catch (const std::exception& err) { assistant_->error = cymcp::redact_error_message(err.what()); }
+        }
+        ImGui::SameLine();
+        if (cyui::button(cyui::trLabel("Restore conversation").c_str())) {
+            try { assistant_->open(assistant_context_, true); }
+            catch (const std::exception& err) { assistant_->error = cymcp::redact_error_message(err.what()); }
+        }
+    }
+    if (!assistant_context_.empty() && ImGui::CollapsingHeader(label("Shared context")))
+        ImGui::TextWrapped("%s", assistant_context_.dump(2).c_str());
+    if (!assistant_context_.empty())
+        cyui::textDim("%s", label("Connecting shares the displayed context with the selected provider."));
+    if (!assistant_->connected() && !assistant_->error.empty())
+        cyui::callout(cyui::Tone::error, assistant_->error.c_str());
+    assistant_->draw_chat();
+}
+
+void Application::assistant_window() {
+    auto* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(viewport->WorkPos);
+    ImGui::SetNextWindowSize(viewport->WorkSize);
+    ImGui::Begin("CyDSize###assistant", nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+    assistant_content();
+    ImGui::End();
+    cyui::renderNotifications();
 }

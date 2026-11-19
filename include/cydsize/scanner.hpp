@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <functional>
 #include <mutex>
+#include <iosfwd>
 #include <shared_mutex>
 #include <string>
 #include <thread>
@@ -94,5 +95,7 @@ void write_json(const ScanResult& result, const std::filesystem::path& output, s
 // Saves and returns the same serialized summary for callers with two destinations.
 std::string save_summary_json(const ScanResult& result, const std::filesystem::path& output, std::size_t limit = 100);
 void write_csv(const ScanResult& result, const std::filesystem::path& output);
+void write_csv(const ScanResult& result, std::ostream& output,
+               const std::function<void()>& check_cancelled = {});
 std::string summary_json(const ScanResult& result, std::size_t limit = 100);
 }
