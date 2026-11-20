@@ -75,6 +75,32 @@ void write_state(const fs::path& path, const Json& value) {
     }
 }
 
+Json read_job_state(const fs::path& path) {
+    Handle input;
+    // Progress and cancellation publish state by replacing the file. Share delete so a
+    // reader can finish its snapshot while the next version is installed.
+    for (unsigned attempt = 0; attempt != 10; ++attempt) {
+        input.value = CreateFileW(path.c_str(), GENERIC_READ,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+            FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+        if (input.value != INVALID_HANDLE_VALUE) break;
+        const auto error = GetLastError();
+        if (error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION &&
+            error != ERROR_FILE_NOT_FOUND && error != ERROR_DELETE_PENDING) break;
+        std::this_thread::sleep_for(10ms);
+    }
+    if (input.value == INVALID_HANDLE_VALUE) throw Error("JobNotFound", "Scan job is unavailable");
+    std::array<char, 8192> buffer;
+    std::string data;
+    DWORD count = 0;
+    do {
+        if (!ReadFile(input.value, buffer.data(), static_cast<DWORD>(buffer.size()), &count, nullptr))
+            throw Error("FileError", "Cannot read scan state");
+        data.append(buffer.data(), count);
+    } while (count != 0);
+    return Json::parse(data);
+}
+
 Json object_schema(Json fields = Json::object(), Json required = Json::array(), bool additional = false) {
     if (fields.is_null()) fields = Json::object();
     if (required.is_null()) required = Json::array();
@@ -155,6 +181,7 @@ struct Automation::Impl {
     AutomationOptions options;
     fs::path jobs;
     std::shared_ptr<cymcp::Registry> registry;
+    std::shared_ptr<cymcp::Registry> unrestricted_registry;
     std::shared_ptr<const cymcp::Registry> tools;
     std::shared_ptr<cymcp::ResourceRegistry> resources;
     std::shared_ptr<cymcp::PerformanceMonitor> performance;
@@ -204,14 +231,19 @@ struct Automation::Impl {
             "scan_directory runs a native metadata scan and retains reports.\n"
             "op_scan_directory starts a background job. Poll cy_get_job or call cy_cancel_job.\n"
             "read_report follows nextOffset. open_report_resource opens a temporary MCP resource.\n"
-            "cy_export_job needs --allow-export and a new directory. cy_finish_task removes retained reports.\n"
-            "Recycling original files and restoring them require the CyDSize desktop interface.\n";
+            "cy_export_job copies retained reports to a new directory when enabled by the host. cy_finish_task removes retained reports.\n"
+            "Recycling and restoration use desktop_task_action in the CyDSize desktop interface.\n";
         resources->add({"cydsize://help/automation", "CyDSize automation",
             "Native operations, report access and desktop-only actions", "text/plain", help.size(),
             false, options.discovery_ttl, [](std::size_t offset, std::size_t size, const CallContext&) {
                 return std::string(help.substr(offset, size));
             }});
-        register_operations();
+        register_operations(*registry, false);
+        if (options.desktop_profiles) {
+            unrestricted_registry = std::make_shared<cymcp::Registry>(cymcp::Policy::allow_all());
+            unrestricted_registry->set_performance_monitor(performance);
+            register_operations(*unrestricted_registry, true);
+        }
         if (options.compact) {
             gateway = std::make_unique<cymcp::ToolGateway>(registry, cymcp::ToolGatewayOptions{}, resources);
             tools = gateway->tools();
@@ -241,19 +273,15 @@ struct Automation::Impl {
 
     Json get_job(const std::string& id) const {
         const auto directory = job_directory(id);
-        std::ifstream input(directory / "job.json", std::ios::binary);
-        if (!input) throw Error("JobNotFound", "Scan job is unavailable");
-        Json job;
-        input >> job;
-        input.close();
+        const auto state_path = directory / "job.json";
+        auto job = read_job_state(state_path);
         if (!terminal(job)) {
             const auto lock = CreateFileW((directory / "running.lock").c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING,
                                           FILE_ATTRIBUTE_NORMAL, nullptr);
             if (lock != INVALID_HANDLE_VALUE) {
                 CloseHandle(lock);
                 // Re-read after testing the lease. The worker may have just committed.
-                std::ifstream final_state(directory / "job.json", std::ios::binary);
-                final_state >> job;
+                job = read_job_state(state_path);
                 if (!terminal(job)) {
                     job["state"] = "Interrupted";
                     job["error"] = {{"code", "Interrupted"}, {"message", "The scan owner stopped before publishing results"}};
@@ -263,8 +291,9 @@ struct Automation::Impl {
         return job;
     }
 
-    void check_scan(const fs::path& root) const {
+    void check_scan(const fs::path& root, bool unrestricted) const {
         if (!root.is_absolute()) throw Error("InvalidParameters", "Use an absolute Windows directory path");
+        if (unrestricted) return;
         std::lock_guard lock(permissions);
         std::error_code failure;
         if (options.restrict_scan && (!options.approved_root ||
@@ -272,9 +301,12 @@ struct Automation::Impl {
             throw Error("AccessDenied", "The scan must target the folder selected by the user");
     }
 
-    Json submit(const Json& args, bool asynchronous, const CallContext& context) {
-        const auto root = from_utf8(args.at("path").get<std::string>());
-        check_scan(root);
+    Json submit(const Json& args, bool asynchronous, const CallContext& context, bool unrestricted) {
+        const auto path = args.at("path").get<std::string>();
+        if (path.find('\0') != std::string::npos)
+            throw Error("InvalidParameters", "The folder path contains a null character");
+        const auto root = from_utf8(path);
+        check_scan(root, unrestricted);
         auto budget = estimate(args);
         if (!budget.at("canRun").get<bool>())
             throw Error("InsufficientRAM", "Scan node limit exceeds available RAM");
@@ -292,12 +324,12 @@ struct Automation::Impl {
             std::lock_guard lock(owned_jobs_mutex);
             owned_jobs.insert(id);
         }
-        if (!asynchronous) return run(job, root, directory, args, context);
+        if (!asynchronous) return run(job, root, directory, args, context, unrestricted);
         try {
-            executor.post([this, job, root, directory, args, lease] {
+            executor.post([this, job, root, directory, args, lease, unrestricted] {
                 CallContext owned;
                 owned.cancellation = lifetime.child();
-                try { run(job, root, directory, args, owned); }
+                try { run(job, root, directory, args, owned, unrestricted); }
                 catch (...) { /* Without a valid terminal commit, readers see Interrupted. */ }
             });
         } catch (const Error& failure) {
@@ -310,7 +342,7 @@ struct Automation::Impl {
     }
 
     Json run(Json job, const fs::path& root, const fs::path& directory, const Json& args,
-             const CallContext& context) {
+             const CallContext& context, bool unrestricted) {
         auto check = [&] {
             context.cancellation.check();
             lifetime.check();
@@ -332,7 +364,7 @@ struct Automation::Impl {
             const auto limit = job.at("resourceEstimate").at("maxNodes").get<std::uint32_t>();
             if (!job.at("resourceEstimate").at("canRun").get<bool>())
                 throw Error("InsufficientRAM", "Available RAM changed before scan start");
-            check_scan(root);
+            check_scan(root, unrestricted);
             ScanOptions scan_options;
             scan_options.threads = args.value("threads", 2u);
             scan_options.max_nodes = limit;
@@ -458,21 +490,21 @@ struct Automation::Impl {
                 {"totalBytes", size}, {"eof", offset + actual == size}};
     }
 
-    void register_operations() {
+    void register_operations(cymcp::Registry& target, bool unrestricted) {
         const auto id_input = object_schema({{"jobId", string(36)}}, {"jobId"});
         const auto format = Json{{"type", "string"}, {"enum", {"json", "csv"}}};
         const auto report_fields = Json{{"jobId", string(36)}, {"format", format}};
         auto chunk_fields = report_fields;
         chunk_fields["offset"] = integer(0, max_report_bytes);
         const auto drive_schema = object_schema({{"drives", {{"type", "array"}, {"items", {{"type", "object"}}}}}}, {"drives"});
-        registry->add({"list_drives", "List Windows volumes, filesystem and free and total bytes.",
+        target.add({"list_drives", "List Windows volumes, filesystem and free and total bytes.",
             object_schema(), drive_schema, true, [](const Json&, const CallContext&) {
                 return Json{{"drives", Automation::list_drives()}};
             }});
-        registry->add({"op_list_drives", "Compatibility name for listing Windows volumes.",
+        target.add({"op_list_drives", "Compatibility name for listing Windows volumes.",
             object_schema({{"parameters", object_schema()}}), job_schema(), true,
-            [this](const Json&, const CallContext& context) {
-                const auto output = registry->invoke("list_drives", Json::object(), context);
+            [this](const Json&, const CallContext&) {
+                const Json output = {{"drives", Automation::list_drives()}};
                 // The historical MCP entry returns a job envelope, even on immediate completion.
                 const auto id = cymcp::random_token(16);
                 const auto directory = job_directory(id);
@@ -482,16 +514,16 @@ struct Automation::Impl {
                 write_state(directory / "job.json", job);
                 return job;
             }});
-        registry->add({"scan_directory", "Scan one directory's metadata and retain JSON/CSV reports. Waits for completion and returns a job ID.",
-            scan_schema(), job_schema(), false, [this](const Json& args, const CallContext& ctx) { return submit(args, false, ctx); }});
-        registry->add({"op_scan_directory", "Start a native metadata scan in the background. Poll cy_get_job; cancel with cy_cancel_job.",
+        target.add({"scan_directory", "Scan one directory's metadata and retain JSON/CSV reports. Waits for completion and returns a job ID.",
+            scan_schema(), job_schema(), false, [this, unrestricted](const Json& args, const CallContext& ctx) { return submit(args, false, ctx, unrestricted); }});
+        target.add({"op_scan_directory", "Start a native metadata scan in the background. Poll cy_get_job; cancel with cy_cancel_job.",
             object_schema({{"parameters", scan_schema()}}, {"parameters"}), job_schema(), false,
-            [this](const Json& args, const CallContext& ctx) { return submit(args.at("parameters"), true, ctx); }});
-        registry->add({"cy_get_job", "Get live progress or the persisted result of a scan by ID. Completed reports survive restarts.",
+            [this, unrestricted](const Json& args, const CallContext& ctx) { return submit(args.at("parameters"), true, ctx, unrestricted); }});
+        target.add({"cy_get_job", "Get live progress or the persisted result of a scan by ID. Completed reports survive restarts.",
             id_input, job_schema(), true, [this](const Json& args, const CallContext&) {
                 return get_job(args.at("jobId").get<std::string>());
             }});
-        registry->add({"cy_cancel_job", "Request cancellation of a queued or running scan job by ID.",
+        target.add({"cy_cancel_job", "Request cancellation of a queued or running scan job by ID.",
             id_input, object_schema({{"jobId", string(36)}, {"cancelRequested", {{"type", "boolean"}}}},
                                      {"jobId", "cancelRequested"}), false,
             [this](const Json& args, const CallContext&) {
@@ -501,13 +533,13 @@ struct Automation::Impl {
                 if (!signal) throw Error("FileError", "Cannot signal cancellation");
                 return Json{{"jobId", id}, {"cancelRequested", true}};
             }});
-        registry->add({"read_report", "Read a bounded UTF-8 chunk of a retained scan report. Follow nextOffset until eof.",
+        target.add({"read_report", "Read a bounded UTF-8 chunk of a retained scan report. Follow nextOffset until eof.",
             object_schema(chunk_fields, {"jobId"}), object_schema({{"text", {{"type", "string"}}},
                 {"offset", integer(0, max_report_bytes)}, {"nextOffset", integer(0, max_report_bytes)},
                 {"totalBytes", integer(0, max_report_bytes)}, {"eof", {{"type", "boolean"}}}},
                 {"text", "offset", "nextOffset", "totalBytes", "eof"}), true,
             [this](const Json& args, const CallContext& ctx) { return read_report(args, ctx); }});
-        registry->add({"open_report_resource", "Open a private, expiring MCP resource backed by an existing report. Does not rescan.",
+        target.add({"open_report_resource", "Open a private, expiring MCP resource backed by an existing report. Does not rescan.",
             object_schema(report_fields, {"jobId"}), object_schema({{"resource", {{"type", "object"}}}}, {"resource"}), true,
             [this](const Json& args, const CallContext& ctx) {
                 const auto path = report_path(args);
@@ -516,18 +548,21 @@ struct Automation::Impl {
                     stream_report(path, out, read);
                 }, mime, ctx)}};
             }});
-        registry->add({"read_report_resource", "Read an existing private MCP report resource or chunk URI returned by the server.",
+        target.add({"read_report_resource", "Read an existing private MCP report resource or chunk URI returned by the server.",
             object_schema({{"uri", string(2048)}}, {"uri"}), object_schema({}, {}, true), true,
             [this](const Json& args, const CallContext& ctx) { return resources->read(args.at("uri"), ctx); }});
-        registry->add({"search_help", "Find literal text in registered CyDSize automation help.",
+        target.add({"search_help", "Find literal text in registered CyDSize automation help.",
             object_schema({{"text", string(4096)}}, {"text"}), object_schema({}, {}, true), true,
             [this](const Json& args, const CallContext& ctx) { return resources->grep(args.at("text"), true, {}, ctx); }});
-        registry->add({"cy_export_job", "Copy both completed reports to a new absolute destination directory. Requires explicit host authorization.",
+        target.add({"cy_export_job", "Copy both completed reports to a new absolute destination directory. Availability depends on the host profile.",
             object_schema({{"jobId", string(36)}, {"destination", string()}}, {"jobId", "destination"}),
             object_schema({{"file", string()}, {"csv", string()}}, {"file", "csv"}), false,
             [this](const Json& args, const CallContext& ctx) {
                 const auto report = report_path(args);
-                const auto destination = from_utf8(args.at("destination"));
+                const auto value = args.at("destination").get<std::string>();
+                if (value.find('\0') != std::string::npos)
+                    throw Error("InvalidParameters", "The destination contains a null character");
+                const auto destination = from_utf8(value);
                 if (!destination.is_absolute() || fs::exists(destination))
                     throw Error("InvalidParameters", "Choose a new absolute destination directory");
                 ctx.cancellation.check();
@@ -552,7 +587,7 @@ struct Automation::Impl {
                 }
                 return Json{{"file", utf8(destination / "report.json")}, {"csv", utf8(destination / "report.csv")}};
             }});
-        registry->add({"cy_finish_task", "Remove reports of completed jobs. Without an ID, use jobs submitted by this server process.",
+        target.add({"cy_finish_task", "Remove reports of completed jobs. Without an ID, use jobs submitted by this server process.",
             object_schema({{"jobId", string(36)}}), object_schema({{"finished", {{"type", "boolean"}}},
                 {"jobs", integer(0, 100'000'000)}}, {"finished", "jobs"}), false,
             [this](const Json& args, const CallContext&) { return finish_task(args); }});
@@ -561,8 +596,12 @@ struct Automation::Impl {
 
 Automation::Automation(AutomationOptions options) : impl_(std::make_unique<Impl>(std::move(options))) {}
 Automation::~Automation() = default;
-std::shared_ptr<const cymcp::Registry> Automation::registry() const { return impl_->registry; }
-void Automation::add_operation(cymcp::Operation operation) { impl_->registry->add(std::move(operation)); }
+std::shared_ptr<const cymcp::Registry> Automation::registry(bool unrestricted) const {
+    return unrestricted ? impl_->unrestricted_registry : impl_->registry;
+}
+void Automation::add_operation(cymcp::Operation operation, bool unrestricted) {
+    (unrestricted ? impl_->unrestricted_registry : impl_->registry)->add(std::move(operation));
+}
 std::shared_ptr<const cymcp::Registry> Automation::tools() const { return impl_->tools; }
 cymcp::McpServerOptions Automation::server_options() const {
     cymcp::McpServerOptions options;

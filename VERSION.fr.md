@@ -16,7 +16,9 @@ Aucune version précompilée n’est encore publiée sur GitHub ; le dépôt con
 - Base des pourcentages mémorisée : contenu filtré (par défaut), dossier complet ou analyse complète, avec dénominateur visible.
 - Propriétés Windows dans les menus contextuels des éléments et avec Alt+Entrée.
 - CyDSize intègre la détection native des fournisseurs, le chat en continu et l’automatisation via CyMCPSDK.
-- Le chat et les clients MCP ou CLI connectés à la fenêtre peuvent piloter l’analyse, la navigation, les options et la corbeille. Les actions qui modifient les fichiers se confirment dans CyDSize.
+- CyMCPSDK 0.7.1 (`34d4bca`) ajoute quatre profils d’accès au MCP local. Free est le profil par défaut lorsque les préférences ne contiennent aucun choix. L’adresse suffit pour appeler les opérations exposées sans confirmation. Les profils déjà choisis sont conservés.
+- Le chat et les clients MCP ou CLI connectés à la fenêtre peuvent piloter l’analyse, la navigation, les options et la corbeille. Le chat intégré et les profils MCP contrôlés utilisent les confirmations de CyDSize.
+- Correction d’une erreur intermittente lors de la lecture de l’état d’une tâche en cours d’annulation depuis la CLI.
 - Vues arborescence/dossier avec navigation au double-clic, historique et pourcentages relatifs au dossier.
 - Types de fichiers recherchables avec cases à cocher, filtres combinés, accès à l’explorateur et remise à zéro.
 - Entrée CyDSize get par utilisateur pour les dossiers et lecteurs Windows, avec ajout/retrait depuis les options.

@@ -178,7 +178,9 @@ print('{}')
                 identifier = start['structuredContent']['jobId']
                 self.assertTrue(mcp.call('cy_cancel_job', {'jobId': identifier})['structuredContent']['cancelRequested'])
                 for _ in range(80):
-                    job = mcp.call('cy_get_job', {'jobId': identifier})['structuredContent']
+                    response = mcp.call('cy_get_job', {'jobId': identifier})
+                    self.assertFalse(response.get('isError'), response)
+                    job = response['structuredContent']
                     if job['state'] not in ('Queued', 'Running'):
                         break
                     time.sleep(.025)

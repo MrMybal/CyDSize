@@ -4,7 +4,7 @@ title: Chat, MCP, CLI and Python
 description: Control the live CyDSize window or run independent scans from scripts and assistants.
 section: Integration
 order: 3
-revision: 8
+revision: 10
 ---
 
 ## Use the assistant {#assistant}
@@ -17,16 +17,25 @@ Detection runs in the background and reports installation or configuration. Actu
 
 ## Control the open window {#desktop}
 
-For an external assistant or script, start the window's MCP service in **MCP / SDK → Control the open window → Start desktop MCP**. Copy the desktop MCP configuration into a client that supports Streamable HTTP and the Authorization header. The endpoint is on IPv4 loopback, and each service start generates a new token. Any local client with that token can use the window's permissions. Opening the integrated chat does not require starting the service.
+For an external assistant or script, choose a profile under **MCP / SDK → Control the open window** and click **Start desktop MCP**. Copy the desktop configuration into a client that supports Streamable HTTP. The service listens on `127.0.0.1`. **Free** is the default for new installations and preferences without a saved profile. CyDSize keeps an existing profile selection. Stop the service before changing its profile.
 
-For a terminal, copy the access token from the same page and replace PORT with the number displayed in CyDSize. This example inspects the current state and opens the Largest files page.
+| Profile | Connection | Operations |
+| --- | --- | --- |
+| Free | Address only | All registered operations, without a confirmation prompt |
+| Local controlled | Address only | CyDSize permissions and confirmation prompts |
+| Token only | Address and token | All registered operations, without a confirmation prompt |
+| Protected | Address and token | CyDSize permissions and confirmation prompts |
 
-    $env:CYMCP_TOKEN = (Get-Clipboard -Raw).Trim()
-    .\cydsize-cli.exe --connect http://127.0.0.1:PORT/v1 list-operations
-    .\cydsize-cli.exe --connect http://127.0.0.1:PORT/v1 invoke desktop_state
+While **Free** is running, any process on the computer can call the exposed tools with the window's permissions. The service starts only when enabled. Token profiles generate a fresh token at each start and include the Authorization header in the copied configuration. The integrated chat uses its own existing permissions and works with the service stopped.
+
+In a terminal, replace PORT with the number displayed in CyDSize. This example assumes **Free**, reads the current state and opens the Largest files page.
+
+    .\cydsize-cli.exe --connect http://127.0.0.1:PORT list-operations
+    .\cydsize-cli.exe --connect http://127.0.0.1:PORT invoke desktop_state
     '{"action":"page","page":"largest"}' | Set-Content -Encoding utf8 desktop-args.json
-    .\cydsize-cli.exe --connect http://127.0.0.1:PORT/v1 invoke desktop_navigate --params-file desktop-args.json
-    Remove-Item Env:\CYMCP_TOKEN
+    .\cydsize-cli.exe --connect http://127.0.0.1:PORT invoke desktop_navigate --params-file desktop-args.json
+
+For **Token only** or **Protected**, click **Copy access token**, set `$env:CYMCP_TOKEN = (Get-Clipboard -Raw).Trim()` before the command and clear it with `Remove-Item Env:\CYMCP_TOKEN` afterwards.
 
 | Operation | Purpose |
 | --- | --- |
@@ -38,7 +47,7 @@ For a terminal, copy the access token from the same page and replace PORT with t
 | desktop_assistant | Inspect and discover providers, change provider or model settings, cancel a turn, and request connecting, restoring a conversation or disconnecting. |
 | desktop_confirmation | Read the result of a request waiting for local approval. |
 
-Use the current `scanId` and node IDs from `desktop_state` and `desktop_items` when acting on scanned items. Review recycling, restoration, retries, resuming pending operations, exports, configuration file dialogs, Explorer menu changes and assistant connection requests in the CyDSize window. These calls return `awaiting_confirmation` and a `requestId` you can pass to `desktop_confirmation`. For a Recycle Bin request, approval enqueues the task. Check its progress with `desktop_tasks`. Windows dialogs let you choose the files and destinations. Use **Stop desktop MCP** to close external access to the open window.
+Use current `scanId` and node IDs from `desktop_state` and `desktop_items` when acting on scanned items. With **Free** and **Token only**, provide an absolute `path` for `desktop_action` browse, export and configuration calls. With a controlled profile, some calls return `awaiting_confirmation` and a `requestId` you can pass to `desktop_confirmation`. When approved, Recycle Bin requests enter the queue. Check their progress with `desktop_tasks`. Use **Stop desktop MCP** to close external access to the open window.
 
 ## Native command line {#cli}
 
@@ -82,6 +91,6 @@ To recover reports still present in a previous SQLite job store, run the command
 
     .\runtime\python\python.exe app/tool.py migrate-reports data/mcp
 
-Then use invoke cy_get_job with the original jobId. The compatibility launcher forwards common automation commands to the native CLI. For HTTP or JSONL clients use the documented native protocol and CYMCP_TOKEN. Legacy client issuance, shared sessions, import-file and resource reservation APIs are specific to the previous runtime and have no corresponding operation in CyDSize.
+Then use `invoke cy_get_job` with the original job ID. The compatibility launcher forwards common automation commands to the native CLI. The standalone HTTP server started with `serve` requires `CYMCP_TOKEN`. Local HTTP access to the graphical app follows the window's selected profile. Legacy client issuance, shared sessions, import-file and resource reservation APIs are specific to the previous runtime and have no corresponding operation in CyDSize.
 
 See the [C++ API](doc:cpp-sdk) to embed scanning directly.

@@ -16,7 +16,9 @@ No packaged release is published on GitHub yet; the repository contains the sour
 - Remembered percentage basis: filtered contents (default), whole folder or entire scan, with an explicit denominator.
 - Windows Properties in item context menus and on Alt+Enter.
 - CyDSize integrates native provider discovery, streaming chat and shared automation through CyMCPSDK.
-- The chat and connected MCP or CLI clients can control the active scan, navigation, settings and Recycle Bin. File-changing actions require confirmation in CyDSize.
+- CyMCPSDK 0.7.1 (`34d4bca`) adds four local MCP access profiles. Free is the default when preferences have no saved profile. It accepts address-only connections and runs exposed operations without confirmation. Existing profile choices are kept.
+- The chat and connected MCP or CLI clients can control the active scan, navigation, settings and Recycle Bin. The integrated chat and controlled MCP profiles use CyDSize confirmation prompts.
+- Fixed an intermittent error when the CLI read a job's status during cancellation.
 - Tree/folder views with double-click navigation, previous-folder history and folder-relative percentages.
 - Searchable file types with checkboxes, combined extension filters, explorer navigation and filter reset.
 - Per-user CyDSize get context-menu entry for Windows folders and drives, with install/remove controls.

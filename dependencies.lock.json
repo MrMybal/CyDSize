@@ -1,6 +1,6 @@
 {
   "CyUI":{"url":"https://github.com/MrMybal/CyUI.git","commit":"6ef01cfcdb197f3a89d64618ce5ef8818c704728","local":"../CyImgui_Interface"},
   "CyDoc":{"url":"https://github.com/MrMybal/CyDoc.git","commit":"93f64486d61dae27a94ae1e5a05a20f6edd99914"},
-  "CyMCPSDK":{"url":"https://github.com/MrMybal/CyMCPSDK.git","commit":"791d4d7d7680213b282ec8529d248a10f8494d77","local":"../CyMCPSDK"},
+  "CyMCPSDK":{"url":"https://github.com/MrMybal/CyMCPSDK.git","commit":"34d4bcae126bc83d1a2925b5047dac36e3d09d92","local":"../CyMCPSDK"},
   "json":{"url":"https://github.com/nlohmann/json.git","commit":"9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03"}
 }

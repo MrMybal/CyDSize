@@ -29,6 +29,7 @@ struct Inbox {
     struct Request {
         std::string operation;
         Json arguments;
+        bool require_confirmation;
         cymcp::Cancellation cancellation;
         std::promise<Json> reply;
     };
@@ -36,11 +37,12 @@ struct Inbox {
     std::deque<std::shared_ptr<Request>> pending;
     bool closed = false;
 
-    Json invoke(const std::string& name, const Json& args, const cymcp::CallContext& context) {
+    Json invoke(const std::string& name, const Json& args, const cymcp::CallContext& context,
+                bool require_confirmation) {
         context.cancellation.check();
         auto cancel = context.cancellation.child();
         cancel.deadline = std::min(cancel.deadline, cymcp::Clock::now() + 10s);
-        auto request = std::make_shared<Request>(Request{name, args, cancel, {}});
+        auto request = std::make_shared<Request>(Request{name, args, require_confirmation, cancel, {}});
         auto reply = request->reply.get_future();
         {
             std::lock_guard lock(mutex);
@@ -63,7 +65,8 @@ struct Inbox {
             }
             try {
                 request->cancellation.check();
-                request->reply.set_value(handler(request->operation, request->arguments));
+                request->reply.set_value(handler(request->operation, request->arguments,
+                                                 request->require_confirmation));
             } catch (...) {
                 request->reply.set_exception(std::current_exception());
             }
@@ -92,12 +95,15 @@ struct DesktopTransport::Impl {
         cydsize::AutomationOptions options;
         options.directory = std::move(directory);
         options.restrict_scan = true;
+        options.desktop_profiles = true;
         automation = std::make_shared<cydsize::Automation>(std::move(options));
         auto add = [&](const std::string& name, const char* description, Json schema, bool read_only) {
-            automation->add_operation({name, description, std::move(schema), {{"type", "object"}}, read_only,
-                [inbox = inbox, name](const Json& args, const cymcp::CallContext& context) {
-                    return inbox->invoke(name, args, context);
-                }});
+            for (const bool unrestricted : {false, true}) {
+                automation->add_operation({name, description, schema, {{"type", "object"}}, read_only,
+                    [inbox = inbox, name, unrestricted](const Json& args, const cymcp::CallContext& context) {
+                        return inbox->invoke(name, args, context, !unrestricted);
+                    }}, unrestricted);
+            }
         };
         const auto node = count(0, UINT32_MAX - 1);
         const auto scan = text(64);
@@ -124,16 +130,17 @@ struct DesktopTransport::Impl {
                 {"automaticThreads", boolean}, {"threads", count(1, 8)}, {"maxNodes", count(1000, 100'000'000)}}), false);
         add("desktop_tasks", "List the active app's Recycle Bin tasks and history with pagination, optionally filtering by state or path text.",
             object({{"offset", cursor}, {"limit", page_size}, {"state", text(32)}, {"search", text(255)}}), true);
-        add("desktop_task_action", "Manage the actual Recycle Bin queue. Recycle requires explicit node IDs and scanId. Restore, cancel and retry use taskIds. File-changing actions and resuming require confirmation in the window.",
+        add("desktop_task_action", "Manage the actual Recycle Bin queue. Recycle requires explicit node IDs and scanId. Restore, cancel and retry use taskIds. Controlled profiles require local confirmation for file changes and resuming.",
             object({{"action", choice({"recycle", "restore", "retry", "cancel", "pause", "resume"})},
                     {"scanId", scan}, {"nodeIds", ids(node)}, {"taskIds", ids(text(64))}}, {"action"}), false);
-        add("desktop_action", "Open native actions in the active CyDSize window. Operations that write files or settings use the app's confirmation or file dialog. Item actions require a nodeId and scanId.",
+        add("desktop_action", "Use native actions in the active CyDSize window. For unattended browse, export and configuration actions, provide an absolute path. Item actions require a nodeId and scanId.",
             object({{"action", choice({"browse", "export_json", "export_csv", "load_configuration", "save_configuration",
                     "copy_path", "properties", "show_in_explorer", "ask_about", "help", "license", "licenses",
                     "add_explorer_menu", "remove_explorer_menu"})},
-                {"scanId", scan}, {"nodeId", node}, {"topic", choice({"overview", "scanning", "sizes", "automation", "cpp-sdk", "recycle-bin"})}},
+                {"scanId", scan}, {"nodeId", node}, {"path", text()},
+                {"topic", choice({"overview", "scanning", "sizes", "automation", "cpp-sdk", "recycle-bin"})}},
                 {"action"}), false);
-        add("desktop_assistant", "Inspect or change assistant settings, discover providers, stop a turn, or request a connection, conversation restore or disconnect. Connection changes require local approval. Provider credentials are private.",
+        add("desktop_assistant", "Inspect or change assistant settings, discover providers, stop a turn, or request a connection, conversation restore or disconnect. Controlled profiles require local approval for connection changes.",
             object({{"action", choice({"status", "discover", "settings", "cancel", "connect", "restore", "disconnect"})}, {"provider", text(128)},
                 {"model", text(255)}, {"contextKiB", count(0, 8192)}}, {"action"}), false);
         add("desktop_confirmation", "Check whether an action awaiting confirmation was approved, declined, expired or failed. Only the user can approve in the window.",
@@ -153,21 +160,31 @@ std::string DesktopTransport::base_url() const {
 std::string DesktopTransport::token() const { return impl_->token; }
 cymcp::Json DesktopTransport::connection_info() const {
     if (!listening()) throw Error("Unavailable", "Enable desktop MCP in the app first");
-    return {{"url", base_url() + "/mcp"}, {"headers", {{"Authorization", "Bearer " + impl_->token}}}};
+    Json info = {{"url", base_url() + "/mcp"}};
+    if (!impl_->token.empty()) info["headers"] = {{"Authorization", "Bearer " + impl_->token}};
+    return info;
 }
-void DesktopTransport::listen() {
+void DesktopTransport::listen(cymcp::LocalAccessProfile profile, int port) {
     if (listening()) return;
     auto& state = *impl_;
-    state.token = cymcp::random_token(32);
-    state.server = std::make_unique<cymcp::McpServer>(*state.automation->registry(), "CyDSize desktop",
-                                                      state.automation->server_options());
-    state.listener = std::make_unique<cymcp::LocalHttpServer>(state.token,
-        [&state](const Json& request, const cymcp::CallContext& context) {
+    const auto access = cymcp::local_access_settings(profile);
+    const auto registry = state.automation->registry(!access.control_operations);
+    try {
+        state.server = std::make_unique<cymcp::McpServer>(*registry, "CyDSize desktop",
+                                                          state.automation->server_options());
+        cymcp::JsonEndpoint endpoint = [registry, &state](const Json& request, const cymcp::CallContext& context) {
             if (request.contains("jsonrpc")) return state.server->handle(request, context);
-            return cymcp::dispatch_app(*state.automation->registry(), request, context);
-        });
-    try { state.port = state.listener->start(); }
-    catch (...) { stop(); throw; }
+            return cymcp::dispatch_app(*registry, request, context);
+        };
+        if (access.require_token) {
+            state.token = cymcp::random_token(32);
+            state.listener = std::make_unique<cymcp::LocalHttpServer>(state.token, std::move(endpoint));
+        } else {
+            state.listener = std::make_unique<cymcp::LocalHttpServer>(
+                cymcp::LocalHttpServer::UnauthenticatedLoopback{}, std::move(endpoint));
+        }
+        state.port = state.listener->start(port);
+    } catch (...) { stop(); throw; }
 }
 void DesktopTransport::stop() {
     auto& state = *impl_;

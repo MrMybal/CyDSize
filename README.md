@@ -36,7 +36,7 @@ Switch between **Tree** and **Folder view** above the list. Double-click a folde
 
 The sidebar and item context menus open **Ask AI** inside CyDSize. With a model that supports tool calls, the assistant can start scans, inspect metadata, change filters and options, and manage the Recycle Bin queue. You confirm recycling, restoration and exports in CyDSize. See the [assistant guide](Documentation/Documentation.html#/en/automation/assistant).
 
-For an external assistant or the CLI, use **MCP / SDK → Start desktop MCP** to connect to the open window with a local access token. For independent scans and saved reports, use `cydsize-cli.exe mcp` or copy the stdio configuration from **MCP / SDK**. See [Control the open window](Documentation/Documentation.html#/en/automation/desktop).
+For an external assistant or the CLI, use **MCP / SDK → Start desktop MCP**. With the default **Free** profile, any process on the computer can call the exposed operations at the displayed loopback address, with no token or confirmation prompt. **Local controlled**, **Token only**, and **Protected** let you choose which checks apply. For independent scans and saved reports, use `cydsize-cli.exe mcp` or copy the stdio configuration from **MCP / SDK**. See [Control the open window](Documentation/Documentation.html#/en/automation/desktop).
 
 Under **Options → Windows Explorer**, add or remove **CyDSize get** from folder and drive context menus. It launches an elevated scan of the selected location. Windows 11 exposes it through **Show more options**. Re-add it after moving the portable folder.
 
@@ -93,7 +93,7 @@ python tools/build.py
 .\build\native\bin\Release\CyDSize.exe
 ```
 
-`bootstrap.py` fetches the exact revisions in `dependencies.lock.json`. The native build uses CyUI/Dear ImGui, nlohmann/json, Direct3D 11 and Windows Shell APIs. The generated manual is included and staged beside the executable. To regenerate it:
+`bootstrap.py` fetches the exact revisions in `dependencies.lock.json`. CyMCPSDK 0.7.1 is pinned to `34d4bca`. To use a separate checkout at that revision, set the `CYDSIZE_MCP_SOURCE_DIR` CMake cache variable to its source directory. The native build uses CyUI/Dear ImGui, nlohmann/json, Direct3D 11 and Windows Shell APIs. The generated manual is included and staged beside the executable. Regenerate it with the following command.
 
 ```powershell
 .\tools\build-docs.ps1

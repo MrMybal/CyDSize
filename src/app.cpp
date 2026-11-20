@@ -79,6 +79,10 @@ void register_language() {
         {"Automate your scans", "Automatisez vos analyses"},
         {"MCP client configuration", "Configuration du client MCP"}, {"Copy configuration", "Copier la configuration"},
         {"Control the open window", "Contrôler la fenêtre ouverte"},
+        {"Local MCP profile", "Profil MCP local"},
+        {"Local controlled", "Local contrôlé"}, {"Token only", "Jeton seul"}, {"Protected", "Protégé"},
+        {"Free lets any process on this computer use the window's permissions while MCP is running.",
+         "Free permet à tout processus de cet ordinateur d’utiliser les droits de la fenêtre pendant que le MCP est actif."},
         {"Copy desktop MCP configuration", "Copier la configuration MCP de la fenêtre"},
         {"Copy access token", "Copier le jeton d’accès"},
         {"Start desktop MCP", "Démarrer le MCP de la fenêtre"}, {"Stop desktop MCP", "Arrêter le MCP de la fenêtre"},
@@ -203,16 +207,18 @@ void text_readonly(const char* id, const std::string& text, ImVec2 size) {
 }
 Application::Application(HWND window, bool capture, const std::filesystem::path& history_directory,bool assistant_window) : window_(window), assistant_window_(assistant_window), capture_(capture), drives_(assistant_window?std::vector<Drive>{}:drives()) {
     register_language();
+#ifdef CYDSIZE_UI_PREVIEW
+    preview_data_=history_directory;
+    load_preferences();
+#else
     if (!capture) load_preferences();
+#endif
     cyui::Config config; config.themeKey = theme_.c_str(); config.density = cyui::Density::comfortable;
     config.dpiScale = capture ? 1.0f : ImGui_ImplWin32_GetDpiScaleForHwnd(window);
     cyui::apply(config); cyui::setLocale(language_.c_str()); cyui::loadFonts();
     app_ui::readable_palette();
     set_language(language_);
     assistant_=std::make_unique<AssistantCore>(capture_);
-#ifdef CYDSIZE_UI_PREVIEW
-    preview_data_=history_directory;
-#endif
     desktop_data_ = history_directory.empty() ? platform::executable_directory() / L"data"
                                                : history_directory;
     assistant_config_=false;
@@ -923,18 +929,33 @@ void Application::integration() {
     text_readonly("##cpp_example","cydsize::Scanner scanner;\nscanner.start(L\"D:\\\\\");\nscanner.wait();\nauto result = scanner.snapshot();\ncydsize::write_json(result, L\"report.json\");",{-1,cyui::dp(130)});
     ImGui::EndChild();
 }
-std::optional<std::filesystem::path> Application::export_report(bool json) {
-    if(scanner_.running()){cyui::notify(translated("Scanning"),cyui::Tone::info);return std::nullopt;}
-    bool available=false;scanner_.visit([&](const auto&r){available=!r.nodes.empty();});if(!available)return std::nullopt;
-    const auto output=platform::choose_file(window_,true,json?L"JSON (*.json)\0*.json\0\0":L"CSV (*.csv)\0*.csv\0\0",json?L"json":L"csv");
+std::optional<std::filesystem::path> Application::export_report(bool json, std::filesystem::path output) {
+    const bool direct = !output.empty();
+    if(scanner_.running()){
+        if(direct)throw cymcp::Error("Busy","Wait for the active scan before exporting");
+        cyui::notify(translated("Scanning"),cyui::Tone::info);return std::nullopt;
+    }
+    bool available=false;scanner_.visit([&](const auto&r){available=!r.nodes.empty();});
+    if(!available){
+        if(direct)throw cymcp::Error("InvalidState","Start a scan before exporting");
+        return std::nullopt;
+    }
+    if(!direct)output=platform::choose_file(window_,true,json?L"JSON (*.json)\0*.json\0\0":L"CSV (*.csv)\0*.csv\0\0",json?L"json":L"csv");
     if(output.empty())return std::nullopt;
     try{scanner_.visit([&](const auto&r){if(json)write_json(r,output);else write_csv(r,output);});cyui::notify(translated("Export saved"),cyui::Tone::success);return output;}
-    catch(const std::exception&e){cyui::notify(translated(e.what()),cyui::Tone::error);return std::nullopt;}
+    catch(const std::exception&e){if(direct)throw cymcp::Error("FileError",e.what());cyui::notify(translated(e.what()),cyui::Tone::error);return std::nullopt;}
 }
-std::filesystem::path Application::preferences_path() const{return platform::executable_directory()/L"data"/L"preferences.json";}
+std::filesystem::path Application::preferences_path() const {
+#ifdef CYDSIZE_UI_PREVIEW
+    return preview_data_ / L"preferences.json";
+#else
+    return platform::executable_directory() / L"data" / L"preferences.json";
+#endif
+}
 void Application::save_preferences() {
     try{const auto file=preferences_path();std::filesystem::create_directories(file.parent_path());
         nlohmann::json value={{"schemaVersion",1},{"language",language_},{"theme",theme_},{"textScale",text_scale_},{"path",path_.data()},{"threads",scan_options_.threads},{"automaticScanThreads",automatic_scan_threads_},{"maxNodes",scan_options_.max_nodes},{"defaultMaxNodes",default_max_nodes},{"showMap",show_map_},{"showDetails",show_details_},{"viewMode",folder_view_?"folder":"tree"},{"percentageBase",percentage_base_}};
+        value["mcpAccessProfile"] = desktop_profile_key();
         auto temporary=file;temporary+=L".tmp";std::ofstream stream(temporary);stream<<value.dump(2);stream.close();
         if(!stream)throw std::runtime_error("Cannot save preferences");
         if(!MoveFileExW(temporary.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))throw std::runtime_error("Cannot replace preferences");
@@ -942,6 +963,12 @@ void Application::save_preferences() {
 }
 void Application::load_preferences() {
     try{std::ifstream file(preferences_path());if(!file)return;auto value=nlohmann::json::parse(file);
+        if (const auto profile = value.find("mcpAccessProfile");
+            profile != value.end() && !profile->is_null() && *profile != "") {
+            desktop_profile_ = cymcp::LocalAccessProfile::protected_access;
+            for (const auto& option : desktop_profiles)
+                if (*profile == option.key) desktop_profile_ = option.profile;
+        }
         language_=value.value("language",std::string("en"));if(language_!="en"&&language_!="fr")language_="en";
         theme_=value.value("theme",std::string("navy"));const std::string themes="|navy|mid-grey|light-grey|amber-night|violet|";
         if(themes.find("|"+theme_+"|")==std::string::npos)theme_="navy";
@@ -958,22 +985,27 @@ void Application::load_preferences() {
         const auto path=value.value("path",std::string());if(path.size()<path_.size())strcpy_s(path_.data(),path_.size(),path.c_str());
     }catch(...){language_="en";theme_="navy";}
 }
-std::optional<std::filesystem::path> Application::save_configuration() {
-    const auto output=platform::choose_file(window_,true,L"JSON (*.json)\0*.json\0\0",L"json");if(output.empty())return std::nullopt;
+std::optional<std::filesystem::path> Application::save_configuration(std::filesystem::path output) {
+    const bool direct = !output.empty();
+    if(!direct)output=platform::choose_file(window_,true,L"JSON (*.json)\0*.json\0\0",L"json");
+    if(output.empty())return std::nullopt;
     try{nlohmann::json value={{"schemaVersion",1},{"application","CyDSize"},{"path",path_.data()},{"threads",scan_options_.threads},{"automaticScanThreads",automatic_scan_threads_},{"maxNodes",scan_options_.max_nodes}};
         std::ofstream file(output);file<<value.dump(2);file.flush();if(!file)throw std::runtime_error("Cannot save configuration");cyui::notify(translated("Configuration saved"),cyui::Tone::success);return output;
-    }catch(const std::exception&e){cyui::notify(translated(e.what()),cyui::Tone::error);return std::nullopt;}
+    }catch(const std::exception&e){if(direct)throw cymcp::Error("FileError",e.what());cyui::notify(translated(e.what()),cyui::Tone::error);return std::nullopt;}
 }
-std::optional<std::filesystem::path> Application::load_configuration() {
-    const auto input=platform::choose_file(window_,false,L"JSON (*.json)\0*.json\0\0",L"json");if(input.empty())return std::nullopt;
+std::optional<std::filesystem::path> Application::load_configuration(std::filesystem::path input) {
+    const bool direct = !input.empty();
+    if(!direct)input=platform::choose_file(window_,false,L"JSON (*.json)\0*.json\0\0",L"json");
+    if(input.empty())return std::nullopt;
     try{std::ifstream file(input);const auto value=nlohmann::json::parse(file);
         if(value.at("schemaVersion")!=1||value.at("application")!="CyDSize")throw std::runtime_error("Unsupported configuration");
         const auto path=value.at("path").get<std::string>();const auto threads=value.at("threads").get<int>();const auto nodes=value.at("maxNodes").get<std::int64_t>();
-        if(path.size()>=path_.size()||threads<1||threads>8||nodes<1000||nodes>100000000)throw std::runtime_error("Invalid configuration values");
+        const auto automatic=value.value("automaticScanThreads",false);
+        if(path.size()>=path_.size()||path.find('\0')!=std::string::npos||threads<1||threads>8||nodes<1000||nodes>100000000)throw std::runtime_error("Invalid configuration values");
         strcpy_s(path_.data(),path_.size(),path.c_str());scan_options_.threads=static_cast<unsigned>(threads);scan_options_.max_nodes=static_cast<std::uint32_t>(nodes);
-        automatic_scan_threads_=value.value("automaticScanThreads",false);
-        save_preferences();cyui::notify(translated("Configuration loaded"),cyui::Tone::success);return input;
-    }catch(const std::exception&e){cyui::notify(translated(e.what()),cyui::Tone::error);return std::nullopt;}
+        automatic_scan_threads_=automatic;
+        if(!capture_)save_preferences();cyui::notify(translated("Configuration loaded"),cyui::Tone::success);return input;
+    }catch(const std::exception&e){if(direct)throw cymcp::Error("InvalidConfiguration",e.what());cyui::notify(translated(e.what()),cyui::Tone::error);return std::nullopt;}
 }
 
 #ifdef CYDSIZE_UI_PREVIEW

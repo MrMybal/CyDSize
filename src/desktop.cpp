@@ -56,6 +56,16 @@ Json scan_status(const cydsize::ScanResult& scan) {
 Json file_result(const std::optional<std::filesystem::path>& path) {
     return path ? Json{{"path", utf8(*path)}} : Json{{"status", "unchanged"}};
 }
+
+std::filesystem::path desktop_path(const Json& args, bool required) {
+    if (!required && !args.contains("path")) return {};
+    const auto value = args.value("path", "");
+    if (value.find('\0') != std::string::npos)
+        throw Error("InvalidParameters", "The path contains a null character");
+    const auto path = from_utf8(value);
+    if (!path.is_absolute()) throw Error("InvalidParameters", "Supply an absolute Windows path");
+    return path;
+}
 }
 
 void Application::ensure_desktop() {
@@ -74,29 +84,61 @@ void Application::enter_assistant() {
     }
 }
 
-void Application::enable_desktop_mcp() {
+void Application::enable_desktop_mcp(int port) {
     ensure_desktop();
     if (!desktop_) throw Error("Unavailable", "Start desktop MCP in the main CyDSize window");
-    desktop_->listen();
+    desktop_->listen(desktop_profile_, port);
 }
 
 void Application::pump_desktop() {
-    if (desktop_) desktop_->dispatch([this](const auto& name, const auto& args) {
-        return desktop_operation(name, args);
+    if (desktop_) desktop_->dispatch([this](const auto& name, const auto& args, bool require_confirmation) {
+        return desktop_operation(name, args, require_confirmation);
     });
+}
+
+const char* Application::desktop_profile_key() const {
+    for (const auto& option : desktop_profiles)
+        if (option.profile == desktop_profile_) return option.key;
+    return "protected";
 }
 
 void Application::desktop_controls() {
     cyui::sectionTitle(cyui::tr("Control the open window").c_str());
-    if (desktop_ && desktop_->listening()) {
+    const bool listening = desktop_ && desktop_->listening();
+    const auto current = std::find_if(desktop_profiles.begin(), desktop_profiles.end(), [this](const auto& option) {
+        return option.profile == desktop_profile_;
+    });
+    const auto profile_label = [](const auto& option) {
+        return option.profile == cymcp::LocalAccessProfile::free ? std::string(option.label) : cyui::tr(option.label);
+    };
+    {
+        cyui::ScopedDisabled locked(listening);
+        const auto label = cyui::trLabel("Local MCP profile");
+        if (ImGui::BeginCombo(label.c_str(), profile_label(*current).c_str())) {
+            for (const auto& option : desktop_profiles) {
+                if (ImGui::Selectable(profile_label(option).c_str(), option.profile == desktop_profile_)) {
+                    desktop_profile_ = option.profile;
+                    if (!capture_) save_preferences();
+                }
+            }
+            ImGui::EndCombo();
+        }
+    }
+    if (desktop_profile_ == cymcp::LocalAccessProfile::free) {
+        const auto message = cyui::tr("Free lets any process on this computer use the window's permissions while MCP is running.");
+        ImGui::TextWrapped("%s", message.c_str());
+    }
+    if (listening) {
         cyui::textDim("%s", desktop_->base_url().c_str());
         if (cyui::button(cyui::trLabel("Copy desktop MCP configuration").c_str())) {
             const Json config = {{"mcpServers", {{"cydsize-desktop", desktop_->connection_info()}}}};
             ImGui::SetClipboardText(config.dump(2).c_str());
         }
-        ImGui::SameLine();
-        if (cyui::button(cyui::trLabel("Copy access token").c_str()))
-            ImGui::SetClipboardText(desktop_->token().c_str());
+        if (!desktop_->token().empty()) {
+            ImGui::SameLine();
+            if (cyui::button(cyui::trLabel("Copy access token").c_str()))
+                ImGui::SetClipboardText(desktop_->token().c_str());
+        }
         ImGui::SameLine();
         if (cyui::button(cyui::trLabel("Stop desktop MCP").c_str())) desktop_->stop();
     } else if (cyui::button(cyui::trLabel("Start desktop MCP").c_str())) {
@@ -112,26 +154,22 @@ void Application::check_scan_id(const Json& args, bool required) const {
         throw Error("StaleScan", "The scan changed. Read desktop_state and fetch new node IDs.");
 }
 
-Json Application::desktop_operation(const std::string& name, const Json& args) {
+Json Application::desktop_operation(const std::string& name, const Json& args, bool require_confirmation) {
     if (name == "desktop_state") return desktop_state();
     if (name == "desktop_items") return desktop_items(args);
     if (name == "desktop_navigate") return desktop_navigate(args);
     if (name == "desktop_settings") return desktop_settings(args);
     if (name == "desktop_tasks") return desktop_tasks(args);
-    if (name == "desktop_task_action") return desktop_task_action(args);
-    if (name == "desktop_action") return desktop_action(args);
-    if (name == "desktop_assistant") return desktop_assistant(args);
+    if (name == "desktop_task_action") return desktop_task_action(args, require_confirmation);
+    if (name == "desktop_action") return desktop_action(args, require_confirmation);
+    if (name == "desktop_assistant") return desktop_assistant(args, require_confirmation);
     if (name == "desktop_scan") {
         if (args.at("action") == "stop") {
             const auto running = scanner_.running();
             if (running) scanner_.cancel();
             return {{"status", running ? "cancellation_requested" : "idle"}, {"scanId", desktop_scan_id_}};
         }
-        const auto value = args.value("path", "");
-        if (value.find('\0') != std::string::npos)
-            throw Error("InvalidParameters", "The folder path contains a null character");
-        const auto path = from_utf8(value);
-        if (!path.is_absolute()) throw Error("InvalidParameters", "Use an absolute Windows folder path");
+        const auto path = desktop_path(args, true);
         if (scanner_.running()) throw Error("Busy", "Stop the active scan first");
         start_scan(path, args.value("showExplorer", page_ != 7));
         return {{"status", "started"}, {"scanId", desktop_scan_id_}};
@@ -156,6 +194,7 @@ Json Application::desktop_state() {
         selection.push_back(id);
     }
     return {{"scanId", desktop_scan_id_}, {"scan", std::move(scan)}, {"page", pages[page_]},
+        {"mcpAccessProfile", desktop_profile_key()},
         {"folderId", navigation_.current}, {"selection", std::move(selection)},
         {"selectionCount", selected_nodes_.size()}, {"path", path_.data()},
         {"queue", {{"ready", trash_view_.ready}, {"paused", trash_view_.paused},
@@ -314,7 +353,7 @@ Json Application::desktop_tasks(const Json& args) {
         {"nextOffset", offset + limit < total ? Json(offset + limit) : Json(nullptr)}};
 }
 
-Json Application::desktop_task_action(const Json& args) {
+Json Application::desktop_task_action(const Json& args, bool require_confirmation) {
     const auto action = args.at("action").get<std::string>();
     const auto queue = trash_->snapshot();
     if (!queue.ready || !queue.storage_error.empty())
@@ -329,7 +368,7 @@ Json Application::desktop_task_action(const Json& args) {
         for (const auto& entry : queue.entries)
             if (cydsize::trash_pending(entry)) targets.push_back(entry.original_path);
         if (targets.empty()) { trash_->pause(false); return {{"paused", false}}; }
-        return confirm_desktop_action("Resume pending Recycle Bin tasks", std::move(targets),
+        return confirm_desktop_action(require_confirmation, "Resume pending Recycle Bin tasks", std::move(targets),
             [this, revision = queue.revision]() -> Json {
                 if (trash_->revision() != revision) throw Error("StaleTask", "The queue changed. Review the new task list.");
                 trash_->pause(false);
@@ -361,7 +400,7 @@ Json Application::desktop_task_action(const Json& args) {
                 requests.push_back({std::move(path), node.bytes, node.modified, node.directory ? 0 : node.modified_filetime});
             }
         });
-        return confirm_desktop_action("Move selection to Recycle Bin", std::move(targets),
+        return confirm_desktop_action(require_confirmation, "Move selection to Recycle Bin", std::move(targets),
             [this, requests = std::move(requests), scan = desktop_scan_id_]() -> Json {
                 if (scan != desktop_scan_id_) throw Error("StaleScan", "The scan changed before confirmation");
                 return {{"queuedTaskIds", trash_->enqueue(requests)}};
@@ -392,40 +431,48 @@ Json Application::desktop_task_action(const Json& args) {
         return {{"cancelledTasks", count}};
     }
     if (action == "restore") {
-        return confirm_desktop_action("Restore selected items", std::move(targets),
+        return confirm_desktop_action(require_confirmation, "Restore selected items", std::move(targets),
             [this, ids]() -> Json { return {{"queuedRestorations", trash_->restore_many(ids)}}; });
     }
-    return confirm_desktop_action("Retry recycling", std::move(targets),
+    return confirm_desktop_action(require_confirmation, "Retry recycling", std::move(targets),
         [this, retries = std::move(retries)]() -> Json { return {{"queuedTaskIds", trash_->enqueue(retries)}}; });
 }
 
-Json Application::desktop_action(const Json& args) {
+Json Application::desktop_action(const Json& args, bool require_confirmation) {
     const auto action = args.at("action").get<std::string>();
-    if (action == "browse")
-        return confirm_desktop_action("Browse folders", {}, [this]() -> Json {
-            if (scanner_.running()) throw Error("Busy", "Stop the active scan first");
-            auto path = platform::choose_folder(window_);
-            if (path.empty()) return {{"status", "unchanged"}};
-            start_scan(path, true);
-            return {{"scanId", desktop_scan_id_}, {"path", utf8(path)}};
-        });
+    if (action == "browse") {
+        const auto path = desktop_path(args, !require_confirmation);
+        return confirm_desktop_action(require_confirmation, "Browse folders", path.empty() ? std::vector<std::string>{} : std::vector{utf8(path)},
+            [this, path]() -> Json {
+                if (scanner_.running()) throw Error("Busy", "Stop the active scan first");
+                const auto folder = path.empty() ? platform::choose_folder(window_) : path;
+                if (folder.empty()) return {{"status", "unchanged"}};
+                start_scan(folder, true);
+                return {{"scanId", desktop_scan_id_}, {"path", utf8(folder)}};
+            });
+    }
     if (action == "export_json" || action == "export_csv") {
         check_scan_id(args, true);
         const bool json = action == "export_json";
-        return confirm_desktop_action(json ? "Export JSON" : "Export CSV", {path_.data()},
-            [this, json, scan = desktop_scan_id_]() -> Json {
+        const auto output = desktop_path(args, !require_confirmation);
+        auto targets = std::vector<std::string>{path_.data()};
+        if (!output.empty()) targets.push_back(utf8(output));
+        return confirm_desktop_action(require_confirmation, json ? "Export JSON" : "Export CSV", std::move(targets),
+            [this, json, output, scan = desktop_scan_id_]() -> Json {
                 if (scan != desktop_scan_id_) throw Error("StaleScan", "The scan changed before export");
-                return file_result(export_report(json));
+                return file_result(export_report(json, output));
             });
     }
     if (action == "load_configuration" || action == "save_configuration") {
         const bool save = action == "save_configuration";
-        return confirm_desktop_action(save ? "Save configuration" : "Load configuration", {},
-            [this, save] { return file_result(save ? save_configuration() : load_configuration()); });
+        const auto path = desktop_path(args, !require_confirmation);
+        return confirm_desktop_action(require_confirmation, save ? "Save configuration" : "Load configuration",
+            path.empty() ? std::vector<std::string>{} : std::vector{utf8(path)},
+            [this, save, path] { return file_result(save ? save_configuration(path) : load_configuration(path)); });
     }
     if (action == "add_explorer_menu" || action == "remove_explorer_menu") {
         const bool add = action == "add_explorer_menu";
-        return confirm_desktop_action(add ? "Add Explorer context menu" : "Remove Explorer context menu", {},
+        return confirm_desktop_action(require_confirmation, add ? "Add Explorer context menu" : "Remove Explorer context menu", {},
             [this, add]() -> Json {
                 if (capture_) throw Error("AccessDenied", "Explorer integration requires an interactive desktop");
                 platform::set_explorer_menu(add);
@@ -460,14 +507,14 @@ Json Application::desktop_action(const Json& args) {
     return {{"status", "scheduled"}};
 }
 
-Json Application::desktop_assistant(const Json& args) {
+Json Application::desktop_assistant(const Json& args, bool require_confirmation) {
     const auto action = args.at("action").get<std::string>();
     if (action == "cancel") assistant_->cancel();
     if (action == "discover") assistant_->discover();
     if (action == "connect" || action == "restore") {
         const bool restore = action == "restore";
         if (!assistant_->configured()) throw Error("InvalidState", "Choose an available provider and model first");
-        return confirm_desktop_action(restore ? "Restore conversation" : "Connect / New chat",
+        return confirm_desktop_action(require_confirmation, restore ? "Restore conversation" : "Connect / New chat",
             {assistant_->provider, assistant_->model.data()}, [this, restore, context = assistant_context_,
              provider = assistant_->provider, model = std::string(assistant_->model.data()),
              root = assistant_->approved_root]() -> Json {
@@ -481,7 +528,7 @@ Json Application::desktop_assistant(const Json& args) {
             });
     }
     if (action == "disconnect") {
-        return confirm_desktop_action("Disconnect assistant", {}, [this]() -> Json {
+        return confirm_desktop_action(require_confirmation, "Disconnect assistant", {}, [this]() -> Json {
             if (assistant_->busy()) throw Error("Busy", "Wait for the active conversation");
             const auto connected = assistant_->connected();
             assistant_->disconnect();
@@ -510,8 +557,9 @@ Json Application::desktop_assistant(const Json& args) {
         {"busy", assistant_->busy()}, {"error", assistant_->error}};
 }
 
-Json Application::confirm_desktop_action(const char* title, std::vector<std::string> targets,
+Json Application::confirm_desktop_action(bool require_confirmation, const char* title, std::vector<std::string> targets,
                                          std::function<Json()> execute) {
+    if (!require_confirmation) return execute();
     if (desktop_approval_) throw Error("Busy", "Review the pending desktop confirmation first");
     auto id = cymcp::random_token(16);
     desktop_approval_ = DesktopApproval{id, title, std::move(targets), std::move(execute),

@@ -4,7 +4,7 @@ title: Assistant, MCP, CLI et Python
 description: Pilotez la fenêtre de CyDSize ou lancez des analyses indépendantes depuis vos scripts et assistants.
 section: Intégration
 order: 3
-sourceRevision: 8
+sourceRevision: 10
 ---
 
 ## Utiliser l’assistant {#assistant}
@@ -17,16 +17,25 @@ La détection en arrière-plan repère les installations et configurations. La c
 
 ## Contrôler la fenêtre ouverte {#desktop}
 
-Pour un assistant externe ou un script, démarrez le service dans **MCP / SDK → Contrôler la fenêtre ouverte → Démarrer le MCP de la fenêtre**. Copiez la configuration MCP de la fenêtre dans un client compatible avec le transport Streamable HTTP et l’en-tête Authorization. Le service écoute sur la boucle locale IPv4 et crée un nouveau jeton à chaque démarrage. Tout client local qui détient ce jeton peut utiliser les droits de la fenêtre. Le chat intégré fonctionne directement.
+Pour un assistant externe ou un script, choisissez un profil dans **MCP / SDK → Contrôler la fenêtre ouverte**, puis cliquez sur **Démarrer le MCP de la fenêtre**. Copiez la configuration dans un client compatible avec le transport Streamable HTTP. Le service écoute sur `127.0.0.1`. **Free** est le profil par défaut pour les nouvelles installations et les préférences sans profil enregistré. CyDSize conserve tout profil déjà choisi. Arrêtez le service avant de changer de profil.
 
-Pour la CLI, copiez le jeton d’accès depuis la même page et remplacez PORT par le numéro affiché dans CyDSize. Cet exemple consulte l’état de la fenêtre puis ouvre la page Plus gros fichiers.
+| Profil | Connexion | Opérations |
+| --- | --- | --- |
+| Free | Adresse seule | Toutes les opérations enregistrées, sans confirmation |
+| Local contrôlé | Adresse seule | Autorisations et confirmations de CyDSize |
+| Jeton seul | Adresse et jeton | Toutes les opérations enregistrées, sans confirmation |
+| Protégé | Adresse et jeton | Autorisations et confirmations de CyDSize |
 
-    $env:CYMCP_TOKEN = (Get-Clipboard -Raw).Trim()
-    .\cydsize-cli.exe --connect http://127.0.0.1:PORT/v1 list-operations
-    .\cydsize-cli.exe --connect http://127.0.0.1:PORT/v1 invoke desktop_state
+Tant que **Free** est actif, tout processus de l’ordinateur peut appeler les outils exposés avec les droits de la fenêtre. Le service démarre uniquement lorsqu’il est activé. Les profils avec jeton en génèrent un nouveau à chaque démarrage et ajoutent l’en-tête Authorization à la configuration copiée. Le chat intégré conserve ses propres autorisations et fonctionne même lorsque le service est arrêté.
+
+Dans un terminal, remplacez PORT par le numéro affiché dans CyDSize. Cet exemple utilise **Free**, consulte l’état de la fenêtre puis ouvre la page Plus gros fichiers.
+
+    .\cydsize-cli.exe --connect http://127.0.0.1:PORT list-operations
+    .\cydsize-cli.exe --connect http://127.0.0.1:PORT invoke desktop_state
     '{"action":"page","page":"largest"}' | Set-Content -Encoding utf8 desktop-args.json
-    .\cydsize-cli.exe --connect http://127.0.0.1:PORT/v1 invoke desktop_navigate --params-file desktop-args.json
-    Remove-Item Env:\CYMCP_TOKEN
+    .\cydsize-cli.exe --connect http://127.0.0.1:PORT invoke desktop_navigate --params-file desktop-args.json
+
+Avec **Jeton seul** ou **Protégé**, cliquez sur **Copier le jeton d’accès**, exécutez `$env:CYMCP_TOKEN = (Get-Clipboard -Raw).Trim()` avant la commande, puis effacez la variable avec `Remove-Item Env:\CYMCP_TOKEN`.
 
 | Opération | Usage |
 | --- | --- |
@@ -38,7 +47,7 @@ Pour la CLI, copiez le jeton d’accès depuis la même page et remplacez PORT p
 | desktop_assistant | Consulter et détecter les fournisseurs, modifier le fournisseur ou le modèle, arrêter une réponse et demander une connexion, une restauration de conversation ou une déconnexion. |
 | desktop_confirmation | Consulter le résultat d’une demande après confirmation dans la fenêtre. |
 
-Utilisez le `scanId` courant et les identifiants renvoyés par `desktop_state` et `desktop_items` pour agir sur les éléments analysés. Confirmez dans CyDSize la mise à la corbeille, la restauration, les nouvelles tentatives, la reprise des tâches, les exports, les boîtes de dialogue de configuration, les changements du menu de l’Explorateur et les demandes de connexion de l’assistant. Ces appels renvoient `awaiting_confirmation` et un `requestId` à transmettre à `desktop_confirmation`. Une demande de corbeille approuvée entre dans la file de tâches. Suivez sa progression avec `desktop_tasks`. Les dialogues Windows permettent de choisir les fichiers et destinations. Utilisez **Arrêter le MCP de la fenêtre** pour fermer l’accès externe.
+Utilisez le `scanId` courant et les identifiants renvoyés par `desktop_state` et `desktop_items` pour agir sur les éléments analysés. Avec **Free** et **Jeton seul**, indiquez un `path` absolu pour parcourir un dossier, exporter ou charger et enregistrer une configuration via `desktop_action`. Avec un profil contrôlé, certains appels renvoient `awaiting_confirmation` et un `requestId` à transmettre à `desktop_confirmation`. Une demande de corbeille approuvée entre dans la file. Suivez sa progression avec `desktop_tasks`. Utilisez **Arrêter le MCP de la fenêtre** pour fermer l’accès externe.
 
 ## Ligne de commande native {#cli}
 
@@ -82,6 +91,6 @@ Pour récupérer des rapports encore présents dans une ancienne base de tâches
 
     .\runtime\python\python.exe app/tool.py migrate-reports data/mcp
 
-Utilisez ensuite invoke cy_get_job avec le jobId d’origine. Le lanceur de compatibilité transmet les commandes d’automatisation courantes à la CLI native. Pour HTTP ou JSONL, utilisez le protocole natif documenté et CYMCP_TOKEN. La création de clients, les sessions partagées, l’import de fichiers et la réservation de ressources de l’ancien moteur n’ont pas d’opération équivalente dans CyDSize.
+Utilisez ensuite `invoke cy_get_job` avec l’identifiant d’origine. Le lanceur de compatibilité transmet les commandes d’automatisation courantes à la CLI native. Le serveur HTTP autonome lancé avec `serve` exige `CYMCP_TOKEN`. L’accès HTTP local à l’application graphique suit le profil sélectionné pour la fenêtre. La création de clients, les sessions partagées, l’import de fichiers et la réservation de ressources de l’ancien moteur n’ont pas d’opération équivalente dans CyDSize.
 
 Consultez l’[API C++](doc:cpp-sdk) pour intégrer directement le scanner.

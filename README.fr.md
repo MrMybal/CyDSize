@@ -36,7 +36,7 @@ Passez entre **Arborescence** et **Vue dossier** au-dessus de la liste. Double-c
 
 La barre latérale et les menus contextuels ouvrent **Demander à l’IA** dans CyDSize. Avec un modèle compatible avec les appels d’outils, l’assistant peut lancer des analyses, consulter les métadonnées, modifier les filtres et les options, et gérer la file de corbeille. Vous confirmez la mise à la corbeille, la restauration et les exports dans CyDSize. Consultez le [guide de l’assistant](Documentation/Documentation.html#/fr/automation/assistant).
 
-Pour connecter un assistant externe ou la CLI à la fenêtre ouverte, utilisez **MCP / SDK → Démarrer le MCP de la fenêtre** et son jeton d’accès local. Pour les analyses indépendantes et leurs rapports, utilisez `cydsize-cli.exe mcp` ou copiez la configuration stdio depuis **MCP / SDK**. Consultez [Contrôler la fenêtre ouverte](Documentation/Documentation.html#/fr/automation/desktop).
+Pour connecter un assistant externe ou la CLI à la fenêtre ouverte, utilisez **MCP / SDK → Démarrer le MCP de la fenêtre**. Avec **Free**, le profil par défaut, tout processus de l’ordinateur peut appeler les opérations exposées à l’adresse de boucle locale affichée, sans jeton ni confirmation. **Local contrôlé**, **Jeton seul** et **Protégé** permettent de choisir les contrôles appliqués. Pour les analyses indépendantes et leurs rapports, utilisez `cydsize-cli.exe mcp` ou copiez la configuration stdio depuis **MCP / SDK**. Consultez [Contrôler la fenêtre ouverte](Documentation/Documentation.html#/fr/automation/desktop).
 
 Dans **Options → Explorateur Windows**, ajoutez ou retirez **CyDSize get** du menu contextuel des dossiers et lecteurs. Cette action lance une analyse avec élévation de l’emplacement sélectionné. Sous Windows 11, elle est accessible dans **Afficher plus d’options**. Ajoutez-la de nouveau après avoir déplacé le dossier portable.
 
@@ -93,7 +93,7 @@ python tools/build.py
 .\build\native\bin\Release\CyDSize.exe
 ```
 
-`bootstrap.py` récupère les révisions exactes de `dependencies.lock.json`. La compilation native utilise CyUI/Dear ImGui, nlohmann/json, Direct3D 11 et les API Shell de Windows. Le manuel généré est inclus et copié près de l’exécutable. Pour le régénérer :
+`bootstrap.py` récupère les révisions exactes de `dependencies.lock.json`. CyMCPSDK 0.7.1 est épinglé au commit `34d4bca`. Pour utiliser une copie séparée à cette révision, indiquez son dossier source dans la variable de cache CMake `CYDSIZE_MCP_SOURCE_DIR`. La compilation native utilise CyUI/Dear ImGui, nlohmann/json, Direct3D 11 et les API Shell de Windows. Le manuel généré est inclus et copié près de l’exécutable. La commande suivante le régénère.
 
 ```powershell
 .\tools\build-docs.ps1

@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cwchar>
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
@@ -107,7 +108,7 @@ LRESULT WINAPI window_proc(HWND window,UINT message,WPARAM wparam,LPARAM lparam)
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     int count=0;wchar_t** args=CommandLineToArgvW(GetCommandLineW(),&count);
     std::filesystem::path scan_path,capture_path,history_directory,initial_folder,assistant_context;std::string language,theme,view,types,percentage_base;int page=0;
-    int explorer_menu=0;
+    int explorer_menu=0, desktop_mcp_port=0;
 #ifdef CYDSIZE_UI_PREVIEW
     std::string preview_selection;
     std::filesystem::path preview_providers;
@@ -131,6 +132,14 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
 #endif
         else if(i+1<count&&option==L"--assistant-context")assistant_context=args[++i];
         else if(option==L"--desktop-mcp")start_desktop_mcp=true;
+        else if(option==L"--desktop-mcp-port"){
+            if(++i>=count){LocalFree(args);return 4;}
+            wchar_t* end=nullptr;
+            const auto port=std::wcstol(args[i],&end,10);
+            if(end==args[i]||*end||port<1||port>65535){LocalFree(args);return 4;}
+            desktop_mcp_port=static_cast<int>(port);
+            start_desktop_mcp=true;
+        }
         else if(i+1<count&&option==L"--percentage-base")percentage_base=cydsize::utf8(args[++i]);
         else if(i+1<count&&option==L"--view")view=cydsize::utf8(args[++i]);
         else if(i+1<count&&option==L"--filter-types")types=cydsize::utf8(args[++i]);
@@ -186,7 +195,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
         app.set_type_filters(types);app.set_initial_folder(initial_folder);
         if(!percentage_base.empty())app.set_percentage_base(percentage_base=="scan"?2:percentage_base=="folder"?1:0);
         app.set_page(page);
-        if(start_desktop_mcp)app.enable_desktop_mcp();
+        if(start_desktop_mcp)app.enable_desktop_mcp(desktop_mcp_port);
 #ifdef CYDSIZE_UI_PREVIEW
         app.preview_select(preview_selection);
         if(!preview_providers.empty()){std::ifstream stream(preview_providers);app.preview_providers(nlohmann::json::parse(stream));}

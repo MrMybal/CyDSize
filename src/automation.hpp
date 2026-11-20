@@ -10,6 +10,7 @@ struct AutomationOptions {
     bool read_only = false;
     bool allow_export = false;
     bool restrict_scan = false;
+    bool desktop_profiles = false;
     std::optional<std::filesystem::path> approved_root;
     bool disk_spool = false;
     bool compact = false;
@@ -22,8 +23,8 @@ class Automation {
 public:
     explicit Automation(AutomationOptions);
     ~Automation();
-    std::shared_ptr<const cymcp::Registry> registry() const;
-    void add_operation(cymcp::Operation);
+    std::shared_ptr<const cymcp::Registry> registry(bool unrestricted = false) const;
+    void add_operation(cymcp::Operation, bool unrestricted = false);
     std::shared_ptr<const cymcp::Registry> tools() const;
     cymcp::McpServerOptions server_options() const;
     cymcp::Json wait_for_job(const std::string&, const cymcp::CallContext&) const;

@@ -1,11 +1,16 @@
 """Verify CLI and MCP against a live, hidden CyDSize window."""
+import ctypes
+from ctypes import wintypes
 import json
 import os
 from pathlib import Path
+import shutil
+import socket
 import subprocess
 import tempfile
 import time
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 from build import ROOT
 
@@ -22,7 +27,9 @@ def wait_for(condition, label, process):
     raise AssertionError(f'Timed out waiting for {label}')
 
 
-def run(base):
+def run(base, profile=None):
+    token_required = profile in ('token_only', 'protected')
+    controlled = profile in ('local_controlled', 'protected')
     scan = base / 'Scan'
     folder = scan / 'Folder'
     folder.mkdir(parents=True)
@@ -33,6 +40,10 @@ def run(base):
     other.mkdir()
     history = base / 'history'
     history.mkdir()
+    preferences = {'theme': 'navy'}
+    if profile is not None:
+        preferences['mcpAccessProfile'] = profile
+    (history / 'preferences.json').write_text(json.dumps(preferences), encoding='utf-8')
     steps = base / 'steps.json'
     steps.write_text(json.dumps([
         {'target': 'desktop-decline', 'gate': 'decline'},
@@ -40,8 +51,11 @@ def run(base):
     ]), encoding='utf-8')
     renderer = ROOT / 'build/native/preview/Release/cydsize-ui-preview.exe'
     executable = ROOT / 'build/native/bin/Release/cydsize-cli.exe'
-    with subprocess.Popen([renderer, '--scan', scan, '--history-dir', history, '--capture', base / 'result.png',
-                           '--capture-desktop', '--capture-input', steps],
+    arguments = [renderer, '--scan', scan, '--history-dir', history, '--capture', base / 'result.png',
+                 '--capture-desktop']
+    if controlled:
+        arguments.extend(['--capture-input', steps])
+    with subprocess.Popen(arguments,
                           stderr=subprocess.PIPE, encoding='utf-8') as process:
         try:
             connection_file = history / 'desktop-connection.json'
@@ -54,8 +68,10 @@ def run(base):
 
             connection = wait_for(ready, 'loopback service', process)
             assert connection['url'].startswith('http://127.0.0.1:') and connection['url'].endswith('/mcp')
-            address = connection['url'].removesuffix('/mcp') + '/v1'
-            token = connection['headers']['Authorization'].removeprefix('Bearer ')
+            address = connection['url'].removesuffix('/mcp')
+            assert ('headers' in connection) == token_required
+            authorization = connection.get('headers', {})
+            token = authorization.get('Authorization', '').removeprefix('Bearer ')
             args_file = base / 'parameters.json'
 
             def cli(*args, token=token, error=None):
@@ -72,10 +88,11 @@ def run(base):
                 args_file.write_text(json.dumps(arguments or {}), encoding='utf-8')
                 return cli('invoke', name, '--params-file', args_file, error=error)
 
-            cli('describe', 'desktop_scan', token='a' * 32, error='AccessDenied')
-            cli('describe', 'desktop_scan', token='', error='AccessDenied')
+            if token_required:
+                cli('describe', 'desktop_scan', token='a' * 32, error='AccessDenied')
+                cli('describe', 'desktop_scan', token='', error='AccessDenied')
             assert cli('describe', 'desktop_scan')['name'] == 'desktop_scan'
-            headers = {**connection['headers'], 'Content-Type': 'application/json',
+            headers = {**authorization, 'Content-Type': 'application/json',
                        'Accept': 'application/json, text/event-stream'}
 
             def rpc(method, params, identifier=None):
@@ -104,6 +121,7 @@ def run(base):
                 return state if state['scan']['state'] == 'completed' and state['queue']['ready'] else None
 
             state = wait_for(scan_done, 'scan and queue', process)
+            assert state['mcpAccessProfile'] == (profile or 'free'), state
             scan_id = state['scanId']
             assert state['scan']['files'] == 2, state
             items = invoke('desktop_items', {'kind': 'children', 'nodeId': 0, 'scanId': scan_id, 'limit': 1})
@@ -124,23 +142,34 @@ def run(base):
             invoke('desktop_task_action', {'action': 'pause'})
             recycle = {'action': 'recycle', 'nodeIds': [ids['target.txt']], 'scanId': scan_id}
             request = mcp('desktop_task_action', recycle, 4)
-            assert request['status'] == 'awaiting_confirmation'
-            assert invoke('desktop_confirmation', {'requestId': request['requestId']}) == request
-            assert invoke('desktop_tasks')['total'] == 0 and target.exists()
-            (history / 'decline').touch()
+            if controlled:
+                assert request['status'] == 'awaiting_confirmation'
+                assert invoke('desktop_confirmation', {'requestId': request['requestId']}) == request
+                assert invoke('desktop_tasks')['total'] == 0 and target.exists()
+                (history / 'decline').touch()
 
-            def outcome(request, status):
-                reply = invoke('desktop_confirmation', {'requestId': request['requestId']})
-                return reply if reply['status'] == status else None
+                def outcome(request, status):
+                    reply = invoke('desktop_confirmation', {'requestId': request['requestId']})
+                    return reply if reply['status'] == status else None
 
-            wait_for(lambda: outcome(request, 'declined'), 'declined confirmation', process)
-            assert invoke('desktop_tasks')['total'] == 0 and target.exists()
-            request = invoke('desktop_task_action', recycle)
-            assert request['status'] == 'awaiting_confirmation'
-            (history / 'approve').touch()
-            completed = wait_for(lambda: outcome(request, 'completed'), 'approved confirmation', process)
-            task_ids = completed['result']['queuedTaskIds']
-            assert len(task_ids) == 1, completed
+                wait_for(lambda: outcome(request, 'declined'), 'declined confirmation', process)
+                assert invoke('desktop_tasks')['total'] == 0 and target.exists()
+                request = invoke('desktop_task_action', recycle)
+                assert request['status'] == 'awaiting_confirmation'
+                (history / 'approve').touch()
+                completed = wait_for(lambda: outcome(request, 'completed'), 'approved confirmation', process)
+                task_ids = completed['result']['queuedTaskIds']
+                invoke('scan_directory', {'path': str(scan), 'maxNodes': 1000}, error='AccessDenied')
+            else:
+                task_ids = request['queuedTaskIds']
+                invoke('desktop_action', {'action': 'export_json', 'scanId': scan_id}, error='InvalidParameters')
+                job = invoke('scan_directory', {'path': str(scan), 'maxNodes': 1000})
+                assert job['outputs']['summary']['fileCount'] == 2, job
+                reports = base / 'reports'
+                result = invoke('cy_export_job', {'jobId': job['jobId'], 'destination': str(reports)})
+                assert Path(result['file']).is_file() and Path(result['csv']).is_file(), result
+                assert invoke('cy_finish_task', {'jobId': job['jobId']})['finished']
+            assert len(task_ids) == 1
             tasks = invoke('desktop_tasks')
             assert tasks['paused'] and tasks['items'][0]['taskId'] == task_ids[0] and target.exists(), tasks
             assert invoke('desktop_task_action', {'action': 'cancel', 'taskIds': task_ids})['cancelledTasks'] == 1
@@ -154,16 +183,128 @@ def run(base):
             (history / 'desktop-stop').touch()
             assert process.wait(timeout=15) == 0, process.stderr.read()
             diagnostics = json.loads((history / 'capture-diagnostics.json').read_text(encoding='utf-8'))
-            assert diagnostics['theme'] == 'violet' and diagnostics['inputSteps'] == 2, diagnostics
+            assert diagnostics['theme'] == 'violet' and diagnostics['inputSteps'] == (2 if controlled else 0), diagnostics
         finally:
             if process.poll() is None:
                 process.terminate()
                 process.wait(timeout=10)
 
 
+def close_release(process):
+    if process.poll() is not None:
+        return
+    user32 = ctypes.WinDLL('user32')
+    callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumWindows.argtypes = [callback, wintypes.LPARAM]
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+
+    @callback
+    def close_window(window, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(window, ctypes.byref(owner))
+        if owner.value == process.pid:
+            user32.PostMessageW(window, 0x0010, 0, 0)  # WM_CLOSE
+        return True
+
+    user32.EnumWindows(close_window, 0)
+    try:
+        process.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        process.terminate()
+        process.wait(timeout=30)
+
+
+def run_release(base, profile=None):
+    base.mkdir()
+    production = ROOT / 'build/native/bin/Release'
+    app = Path(shutil.copy2(production / 'CyDSize.exe', base))
+    (base / 'data').mkdir()
+    if profile:
+        (base / 'data/preferences.json').write_text(json.dumps({'mcpAccessProfile': profile}), encoding='utf-8')
+    scan = base / 'scan'
+    scan.mkdir()
+    (scan / 'sample.txt').write_text('sample', encoding='utf-8')
+    with socket.socket() as reservation:
+        reservation.bind(('127.0.0.1', 0))
+        port = reservation.getsockname()[1]
+    url = f'http://127.0.0.1:{port}'
+    startup = subprocess.STARTUPINFO()
+    startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startup.wShowWindow = subprocess.SW_HIDE
+    args = [app, '--desktop-mcp-port', str(port), '--scan', scan]
+    invoker = False
+    try:
+        process = subprocess.Popen(args, startupinfo=startup)
+    except OSError as error:
+        if error.winerror != 740:
+            raise
+        # Run the unchanged Release binary using the test runner's existing token.
+        process = subprocess.Popen(args, startupinfo=startup, env={**os.environ, '__COMPAT_LAYER': 'RunAsInvoker'})
+        invoker = True
+
+    def post(endpoint, payload, expected=200):
+        request = Request(url + endpoint, json.dumps(payload).encode(), {
+            'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream',
+        })
+        try:
+            with urlopen(request, timeout=3) as reply:
+                assert reply.status == expected
+                return json.load(reply)
+        except HTTPError as error:
+            if expected != 200 and error.code == expected:
+                return True
+            raise
+
+    def invoke(name, arguments=None):
+        return post('/v1', {'method': 'invoke', 'name': name, 'arguments': arguments or {}})
+
+    try:
+        def ready():
+            try:
+                with urlopen(url + '/health', timeout=2) as reply:
+                    return reply.status == 200
+            except OSError:
+                return False
+
+        wait_for(ready, 'Release MCP listener', process)
+        if profile == 'protected':
+            assert post('/v1', {'method': 'describe'}, expected=401)
+            assert post('/mcp', {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {
+                'protocolVersion': '2025-11-25', 'capabilities': {}, 'clientInfo': {'name': 'test', 'version': '1'},
+            }}, expected=401)
+        else:
+            def completed_scan():
+                state = invoke('desktop_state')
+                return state if state['scan']['state'] == 'completed' else None
+
+            state = wait_for(completed_scan, 'Release window scan', process)
+            assert state['mcpAccessProfile'] == 'free' and state['scan']['files'] == 1, state
+            assert invoke('desktop_settings', {'theme': 'violet'})['settings']['theme'] == 'violet'
+            assert invoke('desktop_state')['settings']['theme'] == 'violet'
+            path = base / 'report.json'
+            result = invoke('desktop_action', {'action': 'export_json', 'scanId': state['scanId'], 'path': str(path)})
+            assert Path(result['path']) == path and json.loads(path.read_text('utf-8'))['fileCount'] == 1, result
+            config = base / 'saved.json'
+            assert Path(invoke('desktop_action', {'action': 'save_configuration', 'path': str(config)})['path']) == config
+            config.write_text(json.dumps({**json.loads(config.read_text()), 'threads': 3}), encoding='utf-8')
+            invoke('desktop_action', {'action': 'load_configuration', 'path': str(config)})
+            saved = json.loads((base / 'data/preferences.json').read_text('utf-8'))
+            assert saved['mcpAccessProfile'] == 'free' and saved['theme'] == 'violet' and saved['threads'] == 3, saved
+    finally:
+        close_release(process)
+    return invoker
+
+
 if __name__ == '__main__':
     output = ROOT / 'artifacts'
     output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='desktop-automation-', dir=output) as temporary:
-        run(Path(temporary))
-    print('PASS: authenticated CLI and MCP shared the live window, checked scan IDs and required local approval.')
+        base = Path(temporary)
+        for profile in (None, 'free', 'local_controlled', 'token_only', 'protected'):
+            run(base / (profile or 'legacy'), profile)
+        invoker = run_release(base / 'release-free')
+        invoker |= run_release(base / 'release-protected', 'protected')
+    print('PASS: all four profiles, legacy preferences, CLI, MCP, validation, confirmations and exports.')
+    print('PASS: the Release executable accepted Free reads and writes and returned HTTP 401 for Protected.'
+          + (' The Release executable used the test runner token.' if invoker else ''))

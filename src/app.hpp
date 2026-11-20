@@ -19,7 +19,7 @@ public:
     ~Application();
     void draw();
     void pump_desktop();
-    void enable_desktop_mcp();
+    void enable_desktop_mcp(int port = 0);
     void scan(const std::filesystem::path& path);
     bool scanning() const {
 #ifdef CYDSIZE_UI_PREVIEW
@@ -75,7 +75,7 @@ private:
     void cancel_tasks(const std::vector<std::string>& ids);
     void retry_recycling(const cydsize::TrashEntry& entry);
     void task_feedback(const char* message,std::size_t count=0);
-    std::optional<std::filesystem::path> export_report(bool json);
+    std::optional<std::filesystem::path> export_report(bool json, std::filesystem::path output = {});
     void browse();
     void help(const char* page = "overview");
     void refresh_cache(const cydsize::ScanResult& result);
@@ -95,23 +95,24 @@ private:
     void desktop_confirm();
     void start_scan(const std::filesystem::path& path, bool reveal_explorer);
     void ensure_desktop();
-    nlohmann::json desktop_operation(const std::string& name, const nlohmann::json& args);
+    nlohmann::json desktop_operation(const std::string& name, const nlohmann::json& args, bool require_confirmation);
     nlohmann::json desktop_state();
     nlohmann::json desktop_items(const nlohmann::json& args);
     nlohmann::json desktop_navigate(const nlohmann::json& args);
     nlohmann::json desktop_tasks(const nlohmann::json& args);
-    nlohmann::json desktop_task_action(const nlohmann::json& args);
-    nlohmann::json desktop_action(const nlohmann::json& args);
-    nlohmann::json desktop_assistant(const nlohmann::json& args);
+    nlohmann::json desktop_task_action(const nlohmann::json& args, bool require_confirmation);
+    nlohmann::json desktop_action(const nlohmann::json& args, bool require_confirmation);
+    nlohmann::json desktop_assistant(const nlohmann::json& args, bool require_confirmation);
     nlohmann::json desktop_settings(const nlohmann::json& args);
-    nlohmann::json confirm_desktop_action(const char* title, std::vector<std::string> targets,
+    nlohmann::json confirm_desktop_action(bool require_confirmation, const char* title, std::vector<std::string> targets,
                                          std::function<nlohmann::json()> execute);
+    const char* desktop_profile_key() const;
     void check_scan_id(const nlohmann::json& args, bool required) const;
     const std::vector<cydsize::NodeId>& sorted(const cydsize::ScanResult& result, cydsize::NodeId id);
     void save_preferences();
     void load_preferences();
-    std::optional<std::filesystem::path> save_configuration();
-    std::optional<std::filesystem::path> load_configuration();
+    std::optional<std::filesystem::path> save_configuration(std::filesystem::path output = {});
+    std::optional<std::filesystem::path> load_configuration(std::filesystem::path input = {});
     std::filesystem::path preferences_path() const;
     HWND window_;
     ImTextureID logo_ = 0;
@@ -128,6 +129,7 @@ private:
         bool opened = false;
     };
     std::unique_ptr<DesktopTransport> desktop_;
+    cymcp::LocalAccessProfile desktop_profile_ = cymcp::LocalAccessProfile::free;
     std::filesystem::path desktop_data_;
     std::string desktop_scan_id_;
     std::optional<DesktopApproval> desktop_approval_;

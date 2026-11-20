@@ -89,12 +89,14 @@ int run_automation(int argc, wchar_t** argv) {
     auto call = [&](Json request) -> Json {
         if (local) return cymcp::dispatch_app(*local->registry(), request, context);
         const auto url = cymcp::parse_url(connect);
-        if (token.size() < 32 || url.scheme != "http" || !url.loopback)
-            throw Error("AccessDenied", "Use a loopback HTTP URL and set CYMCP_TOKEN");
+        if (url.scheme != "http" || !url.loopback)
+            throw Error("AccessDenied", "Use a loopback HTTP URL");
         cymcp::HttpRequest http;
         http.url = connect;
+        if (url.target == "/") http.url += http.url.back() == '/' ? "v1" : "/v1";
         http.method = "POST";
-        http.headers = {{"Content-Type", "application/json"}, {"Authorization", "Bearer " + token}};
+        http.headers = {{"Content-Type", "application/json"}};
+        if (!token.empty()) http.headers["Authorization"] = "Bearer " + token;
         http.body = request.dump();
         auto reply = cymcp::HttpClient().perform(http, context.cancellation);
         if (reply.status == 401 || reply.status == 403)
