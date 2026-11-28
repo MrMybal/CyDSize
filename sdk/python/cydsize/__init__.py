@@ -8,7 +8,7 @@ from queue import Empty, Queue
 import subprocess
 from typing import Callable
 
-__version__ = '0.2.10'
+__version__ = '0.2.11'
 
 
 class ScanError(RuntimeError):

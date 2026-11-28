@@ -73,6 +73,17 @@ void register_language() {
         {"Adjusts scan parallelism to your disk automatically. Turn this off to choose the number of threads.", "Adapte automatiquement le parallélisme de l’analyse à votre disque. Désactivez cette option pour choisir le nombre de threads."},
         {"Node limit", "Limite d’éléments"}, {"Applies to the next scan.", "S’applique à la prochaine analyse."},
         {"Preferences are saved automatically beside the application in data/preferences.json.", "Les préférences sont enregistrées automatiquement dans data/preferences.json à côté de l’application."},
+        {"Updates", "Mises à jour"},
+        {"Check for updates", "Rechercher des mises à jour"},
+        {"CyInstaller is unavailable.", "CyInstaller est indisponible."},
+        {"CyInstaller could not be started.", "Impossible de lancer CyInstaller."},
+        {"CyInstaller could not check startup.", "CyInstaller n’a pas pu vérifier le démarrage."},
+        {"CyInstaller could not confirm startup.", "CyInstaller n’a pas pu confirmer le démarrage."},
+        {"CyDSize was updated from version", "CyDSize a été mis à jour depuis la version"},
+        {"A CyDSize update is available.", "Une mise à jour de CyDSize est disponible."},
+        {"The automatic update check failed.", "La recherche automatique de mises à jour a échoué."},
+        {"CyDSize is up to date.", "CyDSize est à jour."},
+        {"Startup could not be confirmed because application data did not load.", "Le démarrage n’a pas été confirmé car les données de l’application n’ont pas été chargées."},
         {"Scan configuration", "Configuration d’analyse"}, {"Save configuration", "Enregistrer la configuration"},
         {"Load configuration", "Charger une configuration"}, {"Loading a configuration does not start a scan.", "Le chargement d’une configuration ne démarre pas d’analyse."},
         {"Licenses", "Licences"}, {"Open license folder", "Ouvrir le dossier des licences"},
@@ -205,7 +216,9 @@ void text_readonly(const char* id, const std::string& text, ImVec2 size) {
     ImGui::InputTextMultiline(id, buffer.data(), buffer.size(), size, ImGuiInputTextFlags_ReadOnly);
 }
 }
-Application::Application(HWND window, bool capture, const std::filesystem::path& history_directory,bool assistant_window) : window_(window), assistant_window_(assistant_window), capture_(capture), drives_(assistant_window?std::vector<Drive>{}:drives()) {
+Application::Application(HWND window, AppUpdates& updates, bool capture, const std::filesystem::path& history_directory, bool assistant_window)
+    : window_(window), assistant_window_(assistant_window), updates_(updates), capture_(capture),
+      drives_(assistant_window ? std::vector<Drive>{} : drives()) {
     register_language();
 #ifdef CYDSIZE_UI_PREVIEW
     preview_data_=history_directory;
@@ -229,7 +242,13 @@ Application::Application(HWND window, bool capture, const std::filesystem::path&
 Application::~Application() {
     if (desktop_) desktop_->close();
     assistant_.reset();
-    if (!capture_ && !assistant_window_) save_preferences();
+    if (!capture_ && !assistant_window_ && preferences_ready_) save_preferences();
+}
+void Application::poll_updates(bool presented) {
+    presented_ = presented_ || presented;
+    const bool data_ready = preferences_ready_ && trash_view_.ready && trash_view_.storage_error.empty();
+    const bool data_failed = !preferences_ready_ || !trash_view_.storage_error.empty();
+    updates_.poll(window_, presented_ && data_ready, data_failed);
 }
 void Application::set_theme(const std::string& theme) { theme_ = theme; cyui::setTheme(theme_.c_str()); app_ui::readable_palette(); ImGui::GetStyle().FontScaleMain = text_scale_; }
 void Application::set_language(const std::string& locale) {
@@ -416,7 +435,7 @@ void Application::sidebar() {
     if (cyui::sidebarItem(cyui::icon::code, trLabel("MCP / SDK").c_str(), page_ == 5)) set_page(5);
     if (cyui::sidebarItem(cyui::icon::document, trLabel("Ask AI").c_str(), page_ == 7)) enter_assistant();
     if (cyui::sidebarItem(cyui::icon::help, trLabel("Documentation").c_str(), false)) help();
-    cyui::space(8); ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("v0.2.10  /  %s", translated("Portable / local"));
+    cyui::space(8); ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("v0.2.11  /  %s", translated("Portable / local"));
 }
 void Application::toolbar() {
     cyui::ScopedVar padding(ImGuiStyleVar_WindowPadding, cyui::dp(8, 7));
@@ -902,8 +921,9 @@ void Application::options() {
         }}
         ImGui::PushTextWrapPos(0);cyui::textFaint("%s",translated("CyDSize get starts a scan from a folder, drive or folder background. On Windows 11, use Show more options."));ImGui::PopTextWrapPos();cyui::endSection();
     }
+    updates_.draw();
     if(cyui::beginSection(translated("Licenses"))){
-        ImGui::TextUnformatted("CyDSize 0.2.10 - GPL-3.0-only\nCopyright (C) 2026 CyDSize contributors");
+        ImGui::TextUnformatted("CyDSize 0.2.11 - GPL-3.0-only\nCopyright (C) 2026 CyDSize contributors");
         ImGui::PushTextWrapPos(0);cyui::textDim("%s",translated("You may redistribute and modify CyDSize under GPLv3. This software comes with no warranty."));ImGui::PopTextWrapPos();
         if(cyui::button(trLabel("Open application license").c_str()))ShellExecuteW(window_,L"open",(platform::executable_directory()/L"licenses"/L"CyDSize-GPL-3.0.txt").c_str(),nullptr,nullptr,SW_SHOWNORMAL);
         cyui::space(8);
@@ -962,7 +982,9 @@ void Application::save_preferences() {
     }catch(const std::exception&e){if(ImGui::GetCurrentContext())cyui::notify(translated(e.what()),cyui::Tone::warning);}
 }
 void Application::load_preferences() {
-    try{std::ifstream file(preferences_path());if(!file)return;auto value=nlohmann::json::parse(file);
+    try{const auto settings_file=preferences_path();std::ifstream file(settings_file);
+        if(!file){preferences_ready_=!std::filesystem::exists(settings_file);return;}
+        auto value=nlohmann::json::parse(file);
         if (const auto profile = value.find("mcpAccessProfile");
             profile != value.end() && !profile->is_null() && *profile != "") {
             desktop_profile_ = cymcp::LocalAccessProfile::protected_access;
@@ -983,7 +1005,7 @@ void Application::load_preferences() {
         if(limit==previous_default&&previous_default<default_max_nodes)limit=default_max_nodes;
         scan_options_.max_nodes=std::clamp(limit,1000u,100000000u);
         const auto path=value.value("path",std::string());if(path.size()<path_.size())strcpy_s(path_.data(),path_.size(),path.c_str());
-    }catch(...){language_="en";theme_="navy";}
+    }catch(...){preferences_ready_=false;language_="en";theme_="navy";}
 }
 std::optional<std::filesystem::path> Application::save_configuration(std::filesystem::path output) {
     const bool direct = !output.empty();

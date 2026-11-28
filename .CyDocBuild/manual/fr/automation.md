@@ -3,9 +3,29 @@ id: automation
 title: Assistant, MCP, CLI et Python
 description: Pilotez la fenêtre de CyDSize ou lancez des analyses indépendantes depuis vos scripts et assistants.
 section: Intégration
-order: 3
-sourceRevision: 10
+order: 7
+previous:
+next: cpp-sdk
+sourceRevision: 13
 ---
+
+## Choisir une intégration {#choose}
+
+Utilisez l’assistant intégré pour travailler dans CyDSize sans configurer de client externe. Le MCP de la fenêtre permet de la piloter depuis un autre client. La CLI, le MCP autonome et le SDK Python lancent des analyses indépendantes avec rapports conservés. Ces tâches ne modifient pas l’analyse affichée dans la fenêtre.
+
+| Objectif | Point d’entrée | Poursuivre avec |
+| --- | --- | --- |
+| Discuter de l’analyse courante | **Demander à l’IA** | [Assistant](doc:automation#assistant) |
+| Piloter la fenêtre ouverte | **MCP / SDK → Démarrer le MCP de la fenêtre** | [Connexion à la fenêtre](doc:automation#desktop) |
+| Lancer une analyse indépendante | `cydsize-cli.exe scan` ou stdio `mcp` | [CLI](doc:automation#cli) / [MCP](doc:automation#mcp) |
+| Réutiliser les scripts Python | `Client.scan` / `Client.drives` | [SDK Python](doc:automation#python) |
+| Intégrer le moteur natif | `CyDSize::Core` | [SDK C++](doc:cpp-sdk) |
+
+```graph
+{"id":"integration-map","title":"Pilotage de la fenêtre et rapports indépendants","controls":"minimal","nodes":[{"id":"client","title":"Client externe","description":"Choisissez le service de la fenêtre courante ou la CLI et le MCP autonomes pour des rapports indépendants.","x":0,"y":0,"outputs":[{"id":"desktop","label":"MCP de la fenêtre","type":"exec"},{"id":"jobs","label":"CLI / MCP autonomes","type":"exec"}],"href":"doc:automation#choose"},{"id":"window","title":"Fenêtre CyDSize ouverte","description":"Utilise l’analyse affichée, la sélection courante et les autorisations et le profil de la fenêtre.","x":340,"y":0,"inputs":[{"id":"in","label":"Actions de la fenêtre","type":"exec"}],"href":"doc:automation#desktop"},{"id":"worker","title":"Analyse indépendante","description":"Crée une tâche conservée, distincte de l’analyse affichée dans la fenêtre.","x":340,"y":210,"inputs":[{"id":"in","label":"Demande d’analyse","type":"exec"}],"outputs":[{"id":"report","label":"Résultat","type":"data"}],"href":"doc:automation#mcp"},{"id":"reports","title":"Rapports conservés","description":"Lisez les rapports JSON/CSV par identifiant de tâche et suivez les fragments de ressources pour les gros résultats.","x":680,"y":210,"inputs":[{"id":"in","label":"JSON / CSV","type":"data"}],"href":"doc:automation#mcp"}],"links":[{"from":["client","desktop"],"to":["window","in"]},{"from":["client","jobs"],"to":["worker","in"]},{"from":["worker","report"],"to":["reports","in"]}]}
+```
+
+La vue textuelle du graphe liste les rôles et leurs connexions, avec des liens directs vers la documentation. Choisissez **Explorer le graphe** pour déplacer ou zoomer ; **Échap** revient à la lecture. Pour un échec de connexion, consultez le [dépannage](doc:troubleshooting#connection).
 
 ## Utiliser l’assistant {#assistant}
 
@@ -17,7 +37,7 @@ La détection en arrière-plan repère les installations et configurations. La c
 
 ## Contrôler la fenêtre ouverte {#desktop}
 
-Pour un assistant externe ou un script, choisissez un profil dans **MCP / SDK → Contrôler la fenêtre ouverte**, puis cliquez sur **Démarrer le MCP de la fenêtre**. Copiez la configuration dans un client compatible avec le transport Streamable HTTP. Le service écoute sur `127.0.0.1`. **Free** est le profil par défaut pour les nouvelles installations et les préférences sans profil enregistré. CyDSize conserve tout profil déjà choisi. Arrêtez le service avant de changer de profil.
+Pour un assistant externe ou un script, choisissez un profil dans **MCP / SDK → Contrôler la fenêtre ouverte**, puis cliquez sur **Démarrer le MCP de la fenêtre**. Copiez la configuration dans un client compatible avec le transport Streamable HTTP. Le service écoute sur `127.0.0.1`. **Local contrôlé** est le profil par défaut pour les nouvelles installations et les préférences sans profil enregistré. CyDSize conserve tout profil déjà choisi. Arrêtez le service avant de changer de profil.
 
 | Profil | Connexion | Opérations |
 | --- | --- | --- |
@@ -28,7 +48,9 @@ Pour un assistant externe ou un script, choisissez un profil dans **MCP / SDK �
 
 Tant que **Free** est actif, tout processus de l’ordinateur peut appeler les outils exposés avec les droits de la fenêtre. Le service démarre uniquement lorsqu’il est activé. Les profils avec jeton en génèrent un nouveau à chaque démarrage et ajoutent l’en-tête Authorization à la configuration copiée. Le chat intégré conserve ses propres autorisations et fonctionne même lorsque le service est arrêté.
 
-Dans un terminal, remplacez PORT par le numéro affiché dans CyDSize. Cet exemple utilise **Free**, consulte l’état de la fenêtre puis ouvre la page Plus gros fichiers.
+CyMCPHub peut détecter le service actif en sondant les ports locaux. Les versions du Hub qui prennent en charge `/.well-known/cymcp` peuvent identifier la fenêtre même si le profil exige un jeton. La réponse publique sur la boucle locale contient uniquement le nom `CyDSize`, la version du serveur MCP, le protocole `mcp`, le chemin `/mcp` et la valeur `requiresToken` du profil actif. Les connexions et les appels d’outils suivent le profil affiché dans l’application.
+
+Dans un terminal, remplacez PORT par le numéro affiché dans CyDSize. Cet exemple utilise **Local contrôlé** pour consulter l’état de la fenêtre et ouvrir la page Plus gros fichiers.
 
     .\cydsize-cli.exe --connect http://127.0.0.1:PORT list-operations
     .\cydsize-cli.exe --connect http://127.0.0.1:PORT invoke desktop_state

@@ -3,8 +3,10 @@ id: scanning
 title: Lancer une analyse
 description: Suivre la progression, arrêter une analyse et comprendre les résultats partiels.
 section: Guides
-order: 1
-sourceRevision: 5
+order: 2
+previous: quickstart
+next: sizes
+sourceRevision: 6
 ---
 
 ## Démarrer et suivre l’analyse {#start}
@@ -17,7 +19,7 @@ La recherche porte sur les noms des fichiers et dossiers, sans distinguer les ma
 
 La page **Types de fichiers** possède sa recherche d’extensions et une case à cocher par type. Les extensions sélectionnées sont combinées par OU, puis combinées par ET avec la recherche de noms de l’explorateur. **Sans extension** inclut les fichiers sans extension. Le filtre couvre les descendants de toute l’analyse : l’arborescence conserve leurs chemins, tandis que la vue dossier affiche les fichiers immédiats correspondants et les dossiers contenant des résultats. Le filtrage avance par petits lots avec une progression pour que les commandes restent réactives. **Réinitialiser les filtres** efface les noms recherchés et les types sélectionnés.
 
-Les tailles des dossiers restent leurs totaux complets, même avec un filtre. Lorsqu’un filtre est actif, la mise à la corbeille et Ctrl+A portent sur les fichiers ; la mise à la corbeille des dossiers est désactivée pour exclure les fichiers masqués qui ne correspondent pas. Effacez les filtres pour mettre des dossiers à la corbeille.
+Avec **Base des pourcentages → Contenu filtré**, les tailles des dossiers additionnent leurs descendants correspondants et la colonne devient **Taille correspondante**. **Dossier complet** et **Analyse complète** conservent les tailles analysées complètes. Consultez l’[exemple chiffré](doc:sizes#map). Lorsqu’un filtre est actif, la mise à la corbeille et Ctrl+A portent sur les fichiers ; la mise à la corbeille des dossiers est désactivée pour exclure les fichiers masqués qui ne correspondent pas. Effacez les filtres pour mettre des dossiers à la corbeille.
 
 ## Arrêter ou recommencer {#stop}
 
@@ -46,3 +48,5 @@ Les jonctions, liens symboliques et autres points de réanalyse sont affichés m
 L’export CSV contient chaque entrée conservée avec son chemin, sa taille logique, ses compteurs, ses indicateurs de lien ou d’accès et l’état de l’analyse. Le JSON contient le résumé, les enfants de la racine, les plus gros fichiers, les extensions et les erreurs. Les listes d’enfants, de gros fichiers et d’extensions sont limitées par défaut à 100 entrées chacune ; les détails de 2 000 erreurs au maximum sont inclus.
 
 Les chemins CSV sont entourés de guillemets, l’Unicode est préservé en UTF-8 avec BOM et les cellules ressemblant à des formules sont protégées. Les exports conservent les informations indiquant une analyse partielle. L’export devient disponible à la fin ou à l’arrêt de l’analyse.
+
+Les filtres de noms et de types de l’explorateur ne restreignent pas les entrées exportées. Pour un exemple guidé, consultez [Conserver un rapport](doc:quickstart#report). Si la progression ou les totaux surprennent, utilisez le [dépannage](doc:troubleshooting#partial).

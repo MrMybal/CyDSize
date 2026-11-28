@@ -1,13 +1,17 @@
-# CyDSize 0.2.10
+# CyDSize 0.2.11
 
 [English](VERSION.md) · **EN DÉVELOPPEMENT**
 
 ## Version actuelle
 
 Application native Windows x64, SDK C++/Python, CLI et intégration MCP locale.
-Aucune version précompilée n’est encore publiée sur GitHub ; le dépôt contient les sources et le manuel hors ligne généré.
+La [release 0.2.11](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.11) fournit un setup hors ligne Windows x64 et un portable géré complet. Le dépôt reste privé ; les téléchargements manuels autorisés fonctionnent, mais les mises à jour en ligne exigent des assets lisibles sans authentification.
 
 ## Changements
+
+- Première publication du setup et du portable autonome avec CyInstaller 0.1.0, vérification GitHub explicite (HTTPS/SHA-256, sans signature de l’éditeur), moteurs par copie, données conservées, confirmation du démarrage et retour arrière.
+- Les anciennes installations locales signées nécessitent une migration vers une nouvelle copie distincte ; leur politique ne peut pas revenir au mode GitHub par mise à jour ordinaire.
+- CyUI 1.3.0 et CyDoc 0.2.0 ; parcours, dépannage, schémas et guide des mises à jour complets en anglais/français.
 
 - Parcours des métadonnées accéléré avec buffers de 64 Kio réutilisés, lots de publication agrandis et moins de verrouillages de progression. Le parallélisme de l’application et de la CLI s’adapte au stockage ; les réglages manuels et le parcours compatible restent disponibles.
 - Les actions de corbeille confirment les demandes, expliquent la file suspendue et affichent des erreurs lisibles par élément. Les changements de date des dossiers ne bloquent plus leur traitement ; les contrôles d’identité et des fichiers restent actifs.
@@ -16,7 +20,9 @@ Aucune version précompilée n’est encore publiée sur GitHub ; le dépôt con
 - Base des pourcentages mémorisée : contenu filtré (par défaut), dossier complet ou analyse complète, avec dénominateur visible.
 - Propriétés Windows dans les menus contextuels des éléments et avec Alt+Entrée.
 - CyDSize intègre la détection native des fournisseurs, le chat en continu et l’automatisation via CyMCPSDK.
-- CyMCPSDK 0.7.1 (`34d4bca`) ajoute quatre profils d’accès au MCP local. Free est le profil par défaut lorsque les préférences ne contiennent aucun choix. L’adresse suffit pour appeler les opérations exposées sans confirmation. Les profils déjà choisis sont conservés.
+- CyMCPSDK 0.7.5 (`35d2d4f`) annonce la fenêtre ouverte pour la découverte locale. Les versions compatibles de CyMCPHub peuvent aussi identifier les instances protégées par jeton.
+- Local contrôlé est le profil MCP par défaut lorsque les préférences ne contiennent aucun choix. L’adresse suffit pour se connecter et CyDSize applique ses autorisations et confirmations. Les profils déjà choisis sont conservés.
+- CyInstaller fournit un setup hors ligne Windows x64 et gère les mises à jour vérifiées en mode GitHub des copies installées et portables en conservant le dossier de données.
 - Le chat et les clients MCP ou CLI connectés à la fenêtre peuvent piloter l’analyse, la navigation, les options et la corbeille. Le chat intégré et les profils MCP contrôlés utilisent les confirmations de CyDSize.
 - Correction d’une erreur intermittente lors de la lecture de l’état d’une tâche en cours d’annulation depuis la CLI.
 - Vues arborescence/dossier avec navigation au double-clic, historique et pourcentages relatifs au dossier.
@@ -39,7 +45,7 @@ Aucune version précompilée n’est encore publiée sur GitHub ; le dépôt con
 - Les résultats sont un instantané de l’analyse ; appuyez sur F5 après des opérations sur les fichiers pour actualiser les tailles.
 - La mise à la corbeille récupérable prend en charge les disques locaux fixes. L’historique recense les éléments traités par cette installation. La restauration nécessite que les données restent dans la corbeille Windows et n’écrase jamais une destination existante.
 - Les boîtes de dialogue système et diagnostics natifs suivent la langue de Windows ; les identifiants CLI/API restent en anglais.
-- Demander à l’IA nécessite un client agent installé/connecté ou une API/un service local configuré, ainsi que le Python fourni. La disponibilité et les droits sur les modèles dépendent du fournisseur choisi ; une question en échec n’est jamais réessayée automatiquement chez un autre fournisseur.
+- Demander à l’IA nécessite un client agent installé/connecté ou une API/un service local configuré. La disponibilité et les droits sur les modèles dépendent du fournisseur choisi ; une question en échec n’est jamais réessayée automatiquement chez un autre fournisseur.
 - La génération réelle de bout en bout a été vérifiée avec Codex ; les autres adaptateurs sont fournis, mais leurs parcours payants ou propres aux modèles n’ont pas tous été exécutés.
 
 ## Problèmes

@@ -12,8 +12,9 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Application license</sub><br><a href="LICENSE"><strong>GPLv3</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.2.10</strong></a><br><strong>IN DEVELOPMENT</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.2.11</strong></a><br><strong>IN DEVELOPMENT</strong></p>
       <p><sub>Windows x64 · C++17</sub></p>
+      <p><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.11/CyDSize-0.2.11-win-x64-setup.exe">Offline setup</a><br><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.11/CyDSize-0.2.11-win-x64-portable.zip">Complete portable</a></p>
     </td>
   </tr>
 </table>
@@ -22,11 +23,20 @@
 
 A native Windows disk space analyzer for finding the files and folders taking up space. Browse results while a scan runs, then queue unwanted items for the Windows Recycle Bin and restore them from history when needed.
 
-> **IN DEVELOPMENT · 0.2.10**
+> **IN DEVELOPMENT · 0.2.11**
 >
 > Development build for testing and feedback. Read the [version notes and documented limitations](VERSION.md) before using it.
 
 [![CyDSize in English, showing a large sortable file list and a compact scan summary](assets/screenshots/explorer-en.png)](assets/screenshots/explorer-en.png)
+
+## Start here
+
+Open `CyDSize.exe`, accept the Windows elevation prompt, then press **Ctrl+O** to scan a folder. Browse the live results and open **Largest files** to find the biggest entries. The [first-scan tutorial](Documentation/Documentation.html#/en/quickstart) walks through filtering and saving a report, with expected results at each step.
+
+- [Understand sizes and percentages](Documentation/Documentation.html#/en/sizes/map).
+- [Recycle, cancel and restore](Documentation/Documentation.html#/en/recycle-bin).
+- [Solve startup, scan or connection problems](Documentation/Documentation.html#/en/troubleshooting).
+- [Choose an assistant, CLI, MCP or SDK integration](Documentation/Documentation.html#/en/automation/choose).
 
 ## About CyDSize
 
@@ -36,7 +46,9 @@ Switch between **Tree** and **Folder view** above the list. Double-click a folde
 
 The sidebar and item context menus open **Ask AI** inside CyDSize. With a model that supports tool calls, the assistant can start scans, inspect metadata, change filters and options, and manage the Recycle Bin queue. You confirm recycling, restoration and exports in CyDSize. See the [assistant guide](Documentation/Documentation.html#/en/automation/assistant).
 
-For an external assistant or the CLI, use **MCP / SDK → Start desktop MCP**. With the default **Free** profile, any process on the computer can call the exposed operations at the displayed loopback address, with no token or confirmation prompt. **Local controlled**, **Token only**, and **Protected** let you choose which checks apply. For independent scans and saved reports, use `cydsize-cli.exe mcp` or copy the stdio configuration from **MCP / SDK**. See [Control the open window](Documentation/Documentation.html#/en/automation/desktop).
+For an external assistant or the CLI, use **MCP / SDK → Start desktop MCP**. The default **Local controlled** profile accepts connections at the displayed loopback address and applies CyDSize permissions and confirmation prompts. **Free**, **Token only**, and **Protected** are also available. For independent scans and saved reports, use `cydsize-cli.exe mcp` or copy the stdio configuration from **MCP / SDK**. See [Control the open window](Documentation/Documentation.html#/en/automation/desktop).
+
+CyMCPHub can discover the running MCP service. Hub builds that support `/.well-known/cymcp` can also identify it in profiles that require a token.
 
 Under **Options → Windows Explorer**, add or remove **CyDSize get** from folder and drive context menus. It launches an elevated scan of the selected location. Windows 11 exposes it through **Show more options**. Re-add it after moving the portable folder.
 
@@ -74,16 +86,20 @@ The interface uses CyUI. English is the first-launch default; French is availabl
 
 The implemented application targets **Windows x64** and requires **administrator rights**. Windows requests elevation at startup; declining it prevents the graphical application from starting. The CLI/MCP inherit their host process's permissions.
 
-No packaged download has been published in this repository yet. Build from source using the steps below. If you already have a portable build, keep its complete folder together and open `CyDSize.exe`; `Launch-French.cmd` explicitly selects French. The GUI, CLI and MCP run natively. The portable retains the standard Python runtime for existing scripts.
+Download the [Windows x64 offline setup](https://github.com/MrMybal/CyDSize/releases/download/v0.2.11/CyDSize-0.2.11-win-x64-setup.exe) or [complete autonomous portable](https://github.com/MrMybal/CyDSize/releases/download/v0.2.11/CyDSize-0.2.11-win-x64-portable.zip). The setup installs for the current user and adds a Start menu shortcut. Extract the complete portable into its own folder; keep `_cyinstall/` and `CyInstallerUpdate.exe` with it. Both editions use **Options → Updates → Check for updates**, their own CyInstaller engine, normal shutdown and relaunch.
 
-For help, open [Documentation/Documentation.html](Documentation/Documentation.html#/en/overview) from the local checkout/build, together with its `DocData/` folder, or press F1 in the application. GitHub's source viewer does not execute the HTML manual.
+Open `CyDSize.exe` or `Launch-French.cmd`. Preferences, recycling history and assistant data remain in `data/`; managed updates and rollback preserve it. Close CyDSize before moving the entire portable folder. To migrate an older unmanaged portable, extract the new complete archive separately and transfer only `data/`. Both editions retain Python for existing scripts. See [installation, updates and migration](Documentation/Documentation.html#/en/updates).
+
+This release explicitly uses **GitHub verification mode**: the configured repository, HTTPS and SHA-256, without a cryptographic publisher signature or signing key. The repository remains private: downloads require GitHub access, and automatic online update checks/downloads are unavailable until assets are readable without authentication. No GitHub token is embedded. Earlier local Ed25519 installations cannot downgrade through an ordinary update; use the [documented migration](Documentation/Documentation.html#/en/updates/migration).
+
+For help, open [Documentation/Documentation.html](Documentation/Documentation.html#/en/overview) from the local checkout/build, together with its complete `DocData/` folder, or press F1 in the application. The CyDoc 0.2.0 reader provides a topic tree, section search (**Ctrl+K**), a guided reading path and English/French switching on the same topic. Screenshots, diagrams and the integration graph open within the reader and work offline. GitHub's source viewer does not execute the HTML manual.
 
 ## Source, build and required libraries
 
 <details>
 <summary>Build the application and optional automation runtime</summary>
 
-Requirements: Windows x64, Git, Visual Studio 2022 C++ tools with CMake support, and Python 3.11+. Node.js 22+ is needed only to regenerate the manual. Access to the private source repository is required.
+Build requirements include Windows x64, Git, Visual Studio 2022 C++ tools with CMake support, Python 3.11+, and libcurl development files with TLS support. For the portable build, use static x64 libcurl with Schannel and `CURL_STATIC_CRT=ON`. Set `CURL_ROOT` to its installation directory if CMake cannot find it. Node.js 22+ is needed only to regenerate the manual. Access to the private source repository is required.
 
 ```powershell
 git clone https://github.com/MrMybal/CyDSize.git
@@ -93,15 +109,25 @@ python tools/build.py
 .\build\native\bin\Release\CyDSize.exe
 ```
 
-`bootstrap.py` fetches the exact revisions in `dependencies.lock.json`. CyMCPSDK 0.7.1 is pinned to `34d4bca`. To use a separate checkout at that revision, set the `CYDSIZE_MCP_SOURCE_DIR` CMake cache variable to its source directory. The native build uses CyUI/Dear ImGui, nlohmann/json, Direct3D 11 and Windows Shell APIs. The generated manual is included and staged beside the executable. Regenerate it with the following command.
+`bootstrap.py` fetches the exact revisions in `dependencies.lock.json`. CyUI 1.3.0 is pinned to `1e9ed1f` and built from `external/CyUI-Chat` with its bundled Dear ImGui sources. If your CMake cache points to an older CyUI checkout, reconfigure with `-DCYDSIZE_CYUI_SOURCE_DIR=external/CyUI-Chat` from the repository root. CyMCPSDK 0.7.5 is pinned to `35d2d4f`. To use a separate checkout at that revision, set the `CYDSIZE_MCP_SOURCE_DIR` CMake cache variable to its source directory. The native build also uses nlohmann/json, Direct3D 11 and Windows Shell APIs. The generated manual is included and staged beside the executable. Regenerate it with the following command.
 
 ```powershell
 .\tools\build-docs.ps1
 ```
 
+The documentation toolchain is pinned to **CyDoc 0.2.0**, commit `9837f81`. The command rebuilds the reader, checks the manual and verifies translations, existing routes and local resources. Authoring inputs and maintenance instructions are in [.CyDocBuild/README.md](.CyDocBuild/README.md); only the complete `Documentation/` export is distributed with the application.
+
 The [automation manual](Documentation/Documentation.html#/en/automation) covers the CLI, Python SDK and MCP. The [C++ SDK manual](Documentation/Documentation.html#/en/cpp-sdk) covers linking and scanner and queue APIs.
 
 After building, use `python tools/package.py` to assemble the portable application in `dist/CyDSize`, then `python tools/archive.py` to produce the Windows x64 ZIP and its SHA-256 checksum. The packaging script specifies the embedded Python archive and checksum it requires.
+
+To produce the offline setup, complete managed portable and update payloads, use the official **CyInstaller 0.1.0** Windows x64 release pinned in [.cyinstaller/engine.lock.json](.cyinstaller/engine.lock.json). Verify its GitHub digest and `SHA256SUMS.txt` before running it; keep the verified archive beside both extracted engine executables. Use the source checkout at the pinned commit for notices.
+
+```powershell
+python tools/release-installer.py --cyinstall build/release-tools/cyinstaller-0.1.0/cyinstall.exe --cyinstaller-source ../CyInstaller
+```
+
+Release files go to `dist/installer/v<VERSION>`. No key or signature workflow is used. For a subsequent compatible GitHub-mode release, pass its predecessor's `update.json` with `--previous`. Use `tools/verify-installer.ps1 -CyInstall <verified-engine> -Release <release-directory>` for isolated setup, portable/update, integrity and rollback checks. See [.cyinstaller/README.md](.cyinstaller/README.md) for the release and trust-migration contract.
 
 </details>
 
@@ -115,10 +141,12 @@ CyDSize is licensed under the [GNU General Public License version 3](LICENSE) (`
 
 | Library · source | License · terms | Use / scope |
 | --- | --- | --- |
-| [CyUI](https://github.com/MrMybal/CyUI) | [MIT](licenses/CyUI-MIT.txt) | Native graphical interface; only the core module is built. |
+| [CyUI](https://github.com/MrMybal/CyUI) | [MIT](licenses/CyUI-MIT.txt) | Native graphical interface and Markdown chat rendering. |
 | [Dear ImGui](https://github.com/ocornut/imgui) | [MIT](licenses/ImGui-MIT.txt) | Immediate-mode UI and Win32/Direct3D backends, through pinned CyUI. |
 | [CyDoc](https://github.com/MrMybal/CyDoc) | [MIT](licenses/CyDoc-MIT.txt) | Manual generation and bundled offline reader. Node tools are build-time dependencies. |
+| [CyInstaller](https://github.com/MrMybal/CyInstaller) | [MIT](https://github.com/MrMybal/CyInstaller/blob/v0.1.0/LICENSE) | Offline setup, managed portable and local update/rollback engine; full notices accompany releases. |
 | [CyMCPSDK](https://github.com/MrMybal/CyMCPSDK) | MIT | Native chat, shared registry and MCP transports. |
+| [libcurl](https://curl.se/libcurl/) | curl license | Native HTTP(S) client. |
 | [nlohmann/json](https://github.com/nlohmann/json) | [MIT](licenses/nlohmann-json-MIT.txt) | Native JSON reports, preferences and history. |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | [SIL OFL 1.1](licenses/JetBrainsMono-OFL.txt) | Monospace font embedded in the native interface through CyUI. |
 | [CPython](https://www.python.org/) | [PSF and component notices](https://docs.python.org/3.11/license.html) | Private portable runtime for the Python SDK and compatibility launcher. |

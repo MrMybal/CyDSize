@@ -5,7 +5,9 @@ import zipfile
 
 root = Path(__file__).resolve().parents[1]
 package = root / 'dist/CyDSize'
-archive_path = root / 'dist/CyDSize-0.2.10-windows-x64.zip'
+import re
+version = re.search(r'project\(CyDSize VERSION (\d+\.\d+\.\d+)', (root/'CMakeLists.txt').read_text())[1]
+archive_path = root / f'dist/CyDSize-{version}-windows-x64.zip'
 with zipfile.ZipFile(archive_path, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
     for path in sorted(package.rglob('*')):
         relative = path.relative_to(package)

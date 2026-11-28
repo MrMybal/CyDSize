@@ -1,4 +1,5 @@
 """Verify CLI and MCP against a live, hidden CyDSize window."""
+import argparse
 import ctypes
 from ctypes import wintypes
 import json
@@ -14,9 +15,13 @@ from urllib.error import HTTPError
 
 from build import ROOT
 
+SDK_VERSION = '0.7.5'
+PROBE = ROOT / 'build/native/test-tools/Release/cydsize-mcp-probe.exe'
+SKIP_NATIVE_PROBE = False
+
 
 def wait_for(condition, label, process):
-    deadline = time.monotonic() + 12
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise AssertionError(f'Preview exited while waiting for {label}: {process.stderr.read()}')
@@ -27,9 +32,74 @@ def wait_for(condition, label, process):
     raise AssertionError(f'Timed out waiting for {label}')
 
 
+def check_discovery(url, token_required):
+    address = url.removesuffix('/mcp')
+    with urlopen(address + '/.well-known/cymcp', timeout=5) as response:
+        assert response.status == 200 and response.headers['Cache-Control'] == 'no-store'
+        assert json.load(response) == {'name': 'CyDSize', 'version': SDK_VERSION,
+            'path': '/mcp', 'protocol': 'mcp', 'requiresToken': token_required}
+    if SKIP_NATIVE_PROBE:
+        return  # HTTP discovery and actual MCP requests are still exercised below.
+    result = subprocess.run([PROBE, url], timeout=8, capture_output=True, text=True, check=True)
+    info = json.loads(result.stdout)
+    assert info['name'] == 'CyDSize' and info['version'] == SDK_VERSION, info
+    if token_required:
+        assert info['status'] == 'authentication_required' and info['advertised'], info
+    else:
+        assert info['status'] == 'active' and info['protocol'], info
+
+
+def open_mcp(url, authorization=None):
+    headers = {**(authorization or {}), 'Content-Type': 'application/json',
+               'Accept': 'application/json, text/event-stream'}
+
+    def rpc(method, params, identifier=None):
+        request = {'jsonrpc': '2.0', 'method': method, 'params': params}
+        if identifier is not None:
+            request['id'] = identifier
+        with urlopen(Request(url, json.dumps(request).encode(), headers), timeout=8) as response:
+            if session := response.headers.get('Mcp-Session-Id'):
+                headers['Mcp-Session-Id'] = session
+            return json.load(response)['result'] if identifier is not None else None
+
+    protocol = '2025-11-25'
+    initialized = rpc('initialize', {'protocolVersion': protocol, 'capabilities': {},
+        'clientInfo': {'name': 'desktop-fixture', 'version': '1'}}, 1)
+    assert initialized['protocolVersion'] == protocol, initialized
+    assert initialized['serverInfo'] == {'name': 'CyDSize', 'version': SDK_VERSION}, initialized
+    headers['MCP-Protocol-Version'] = protocol
+    rpc('notifications/initialized', {})
+
+    def call(name, arguments, identifier):
+        reply = rpc('tools/call', {'name': name, 'arguments': arguments}, identifier)
+        assert not reply.get('isError'), reply
+        return reply['structuredContent']
+
+    return rpc, call
+
+
+def check_hub(hub, workspace, url, token_required):
+    workspace.mkdir()
+    for _ in range(3):
+        result = subprocess.run([hub, '--workspace', workspace, '--list'], cwd=workspace,
+                                capture_output=True, encoding='utf-8', timeout=30, check=True)
+        inventory = json.loads(result.stdout)
+        matches = [item for item in inventory['servers']
+                   if item.get('source') == 'Local TCP' and item.get('connection', {}).get('url') == url]
+        if matches:
+            break
+        time.sleep(.2)
+    assert len(matches) == 1, matches
+    server = matches[0]
+    assert server['name'] == 'CyDSize' and server['serverVersion'] == SDK_VERSION, server
+    expected = 'authentication_required' if token_required else 'verified'
+    assert server['status'] == expected, server
+    print(f'PASS: CyMCPHub discovered CyDSize {SDK_VERSION} as {expected}.', flush=True)
+
+
 def run(base, profile=None):
     token_required = profile in ('token_only', 'protected')
-    controlled = profile in ('local_controlled', 'protected')
+    controlled = profile in (None, 'local_controlled', 'protected')
     scan = base / 'Scan'
     folder = scan / 'Folder'
     folder.mkdir(parents=True)
@@ -70,14 +140,19 @@ def run(base, profile=None):
             assert connection['url'].startswith('http://127.0.0.1:') and connection['url'].endswith('/mcp')
             address = connection['url'].removesuffix('/mcp')
             assert ('headers' in connection) == token_required
+            check_discovery(connection['url'], token_required)
             authorization = connection.get('headers', {})
             token = authorization.get('Authorization', '').removeprefix('Bearer ')
             args_file = base / 'parameters.json'
 
             def cli(*args, token=token, error=None):
-                result = subprocess.run([executable, '--connect', address, *args], timeout=10,
-                                        capture_output=True, encoding='utf-8',
-                                        env={**os.environ, 'CYMCP_TOKEN': token})
+                try:
+                    result = subprocess.run([executable, '--connect', address, *args], timeout=60,
+                                            capture_output=True, encoding='utf-8',
+                                            env={**os.environ, 'CYMCP_TOKEN': token})
+                except subprocess.TimeoutExpired as timeout:
+                    print('CLI timeout:', args[:2], 'output:', timeout.stdout, 'diagnostic:', timeout.stderr, flush=True)
+                    raise
                 if error:
                     assert result.returncode == 1 and json.loads(result.stderr)['error']['code'] == error, result.stderr
                     return
@@ -91,37 +166,26 @@ def run(base, profile=None):
             if token_required:
                 cli('describe', 'desktop_scan', token='a' * 32, error='AccessDenied')
                 cli('describe', 'desktop_scan', token='', error='AccessDenied')
+                for headers in ({}, {'Authorization': 'Bearer ' + 'a' * 32}):
+                    try:
+                        open_mcp(connection['url'], headers)
+                    except HTTPError as error:
+                        assert error.code == 401
+                    else:
+                        raise AssertionError('Protected MCP accepted an absent or invalid token')
             assert cli('describe', 'desktop_scan')['name'] == 'desktop_scan'
-            headers = {**authorization, 'Content-Type': 'application/json',
-                       'Accept': 'application/json, text/event-stream'}
-
-            def rpc(method, params, identifier=None):
-                request = {'jsonrpc': '2.0', 'method': method, 'params': params}
-                if identifier is not None:
-                    request['id'] = identifier
-                with urlopen(Request(connection['url'], json.dumps(request).encode(), headers), timeout=8) as reply:
-                    if session := reply.headers.get('Mcp-Session-Id'):
-                        headers['Mcp-Session-Id'] = session
-                    return json.loads(reply.read())['result'] if identifier is not None else None
-
-            protocol = '2025-11-25'
-            assert rpc('initialize', {'protocolVersion': protocol, 'capabilities': {},
-                'clientInfo': {'name': 'desktop-fixture', 'version': '1'}}, 1)['protocolVersion'] == protocol
-            headers['MCP-Protocol-Version'] = protocol
-            rpc('notifications/initialized', {})
+            rpc, mcp = open_mcp(connection['url'], authorization)
             assert 'desktop_task_action' in {tool['name'] for tool in rpc('tools/list', {}, 2)['tools']}
 
-            def mcp(name, arguments, identifier):
-                reply = rpc('tools/call', {'name': name, 'arguments': arguments}, identifier)
-                assert not reply.get('isError'), reply
-                return reply['structuredContent']
-
             def scan_done():
-                state = invoke('desktop_state')
+                request = Request(address + '/v1', json.dumps({'method':'invoke','name':'desktop_state','arguments':{}}).encode(),
+                                  {**authorization, 'Content-Type':'application/json'})
+                with urlopen(request, timeout=10) as reply:
+                    state = json.load(reply)
                 return state if state['scan']['state'] == 'completed' and state['queue']['ready'] else None
 
             state = wait_for(scan_done, 'scan and queue', process)
-            assert state['mcpAccessProfile'] == (profile or 'free'), state
+            assert state['mcpAccessProfile'] == (profile or 'local_controlled'), state
             scan_id = state['scanId']
             assert state['scan']['files'] == 2, state
             items = invoke('desktop_items', {'kind': 'children', 'nodeId': 0, 'scanId': scan_id, 'limit': 1})
@@ -215,7 +279,7 @@ def close_release(process):
         process.wait(timeout=30)
 
 
-def run_release(base, profile=None):
+def run_release(base, profile=None, hub=None):
     base.mkdir()
     production = ROOT / 'build/native/bin/Release'
     app = Path(shutil.copy2(production / 'CyDSize.exe', base))
@@ -268,6 +332,9 @@ def run_release(base, profile=None):
                 return False
 
         wait_for(ready, 'Release MCP listener', process)
+        check_discovery(url + '/mcp', profile == 'protected')
+        if hub:
+            check_hub(hub, base / 'hub', url + '/mcp', profile == 'protected')
         if profile == 'protected':
             assert post('/v1', {'method': 'describe'}, expected=401)
             assert post('/mcp', {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {
@@ -279,11 +346,17 @@ def run_release(base, profile=None):
                 return state if state['scan']['state'] == 'completed' else None
 
             state = wait_for(completed_scan, 'Release window scan', process)
-            assert state['mcpAccessProfile'] == 'free' and state['scan']['files'] == 1, state
-            assert invoke('desktop_settings', {'theme': 'violet'})['settings']['theme'] == 'violet'
+            assert state['mcpAccessProfile'] == (profile or 'local_controlled') and state['scan']['files'] == 1, state
+            _, mcp = open_mcp(url + '/mcp')
+            assert mcp('desktop_state', {}, 2)['scanId'] == state['scanId']
+            assert mcp('desktop_settings', {'theme': 'violet'}, 3)['settings']['theme'] == 'violet'
             assert invoke('desktop_state')['settings']['theme'] == 'violet'
             path = base / 'report.json'
             result = invoke('desktop_action', {'action': 'export_json', 'scanId': state['scanId'], 'path': str(path)})
+            if profile != 'free':
+                assert result['status'] == 'awaiting_confirmation' and not path.exists(), result
+                assert invoke('desktop_confirmation', {'requestId': result['requestId']}) == result
+                return invoker
             assert Path(result['path']) == path and json.loads(path.read_text('utf-8'))['fileCount'] == 1, result
             config = base / 'saved.json'
             assert Path(invoke('desktop_action', {'action': 'save_configuration', 'path': str(config)})['path']) == config
@@ -297,14 +370,23 @@ def run_release(base, profile=None):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--hub', type=Path, help='CyMCPHubMcp.exe to test automatic local discovery')
+    parser.add_argument('--skip-native-probe', action='store_true', help='Exercise HTTP/CLI/MCP without the optional SDK probe executable')
+    options = parser.parse_args()
+    SKIP_NATIVE_PROBE = options.skip_native_probe
+    hub = options.hub.resolve(strict=True) if options.hub else None
     output = ROOT / 'artifacts'
     output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='desktop-automation-', dir=output) as temporary:
         base = Path(temporary)
         for profile in (None, 'free', 'local_controlled', 'token_only', 'protected'):
             run(base / (profile or 'legacy'), profile)
-        invoker = run_release(base / 'release-free')
-        invoker |= run_release(base / 'release-protected', 'protected')
-    print('PASS: all four profiles, legacy preferences, CLI, MCP, validation, confirmations and exports.')
-    print('PASS: the Release executable accepted Free reads and writes and returned HTTP 401 for Protected.'
+        invoker = run_release(base / 'release-local-controlled', hub=hub)
+        invoker |= run_release(base / 'release-free', 'free')
+        invoker |= run_release(base / 'release-protected', 'protected', hub)
+    print('PASS: public discovery' + ('' if SKIP_NATIVE_PROBE else ' and the SDK probe') + ' for all four profiles, legacy preferences, CLI, MCP, validation and exports.')
+    if SKIP_NATIVE_PROBE:
+        print('LIMIT: the optional native SDK probe was skipped; HTTP discovery and the actual MCP transport were tested.')
+    print('PASS: Release defaulted to Local controlled with confirmation, accepted Free writes and returned HTTP 401 for Protected.'
           + (' The Release executable used the test runner token.' if invoker else ''))

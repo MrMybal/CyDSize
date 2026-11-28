@@ -136,9 +136,9 @@ struct DesktopTransport::Impl {
         add("desktop_action", "Use native actions in the active CyDSize window. For unattended browse, export and configuration actions, provide an absolute path. Item actions require a nodeId and scanId.",
             object({{"action", choice({"browse", "export_json", "export_csv", "load_configuration", "save_configuration",
                     "copy_path", "properties", "show_in_explorer", "ask_about", "help", "license", "licenses",
-                    "add_explorer_menu", "remove_explorer_menu"})},
+                    "add_explorer_menu", "remove_explorer_menu", "check_updates"})},
                 {"scanId", scan}, {"nodeId", node}, {"path", text()},
-                {"topic", choice({"overview", "scanning", "sizes", "automation", "cpp-sdk", "recycle-bin"})}},
+                {"topic", choice({"overview", "scanning", "sizes", "automation", "cpp-sdk", "recycle-bin", "quickstart", "troubleshooting", "updates"})}},
                 {"action"}), false);
         add("desktop_assistant", "Inspect or change assistant settings, discover providers, stop a turn, or request a connection, conversation restore or disconnect. Controlled profiles require local approval for connection changes.",
             object({{"action", choice({"status", "discover", "settings", "cancel", "connect", "restore", "disconnect"})}, {"provider", text(128)},
@@ -170,18 +170,28 @@ void DesktopTransport::listen(cymcp::LocalAccessProfile profile, int port) {
     const auto access = cymcp::local_access_settings(profile);
     const auto registry = state.automation->registry(!access.control_operations);
     try {
-        state.server = std::make_unique<cymcp::McpServer>(*registry, "CyDSize desktop",
+        cymcp::LocalMcpEndpoint mcp;
+        mcp.name = "CyDSize";
+        mcp.version = cymcp::version;
+        mcp.requires_token = [required = access.require_token] { return required; };
+        state.server = std::make_unique<cymcp::McpServer>(*registry, mcp.name,
                                                           state.automation->server_options());
-        cymcp::JsonEndpoint endpoint = [registry, &state](const Json& request, const cymcp::CallContext& context) {
-            if (request.contains("jsonrpc")) return state.server->handle(request, context);
+        mcp.handler = [server = state.server.get()](const Json& request, const cymcp::CallContext& context) {
+            return server->handle(request, context);
+        };
+        cymcp::JsonEndpoint endpoint = [registry, handler = mcp.handler](const Json& request,
+                                                                       const cymcp::CallContext& context) {
+            if (request.contains("jsonrpc")) return handler(request, context);
             return cymcp::dispatch_app(*registry, request, context);
         };
         if (access.require_token) {
             state.token = cymcp::random_token(32);
-            state.listener = std::make_unique<cymcp::LocalHttpServer>(state.token, std::move(endpoint));
+            state.listener = std::make_unique<cymcp::LocalHttpServer>(
+                state.token, std::move(endpoint), 4, cymcp::provider_message_limit, std::move(mcp));
         } else {
             state.listener = std::make_unique<cymcp::LocalHttpServer>(
-                cymcp::LocalHttpServer::UnauthenticatedLoopback{}, std::move(endpoint));
+                cymcp::LocalHttpServer::UnauthenticatedLoopback{}, std::move(endpoint), 4,
+                cymcp::provider_message_limit, std::move(mcp));
         }
         state.port = state.listener->start(port);
     } catch (...) { stop(); throw; }

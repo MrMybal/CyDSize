@@ -109,6 +109,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     int count=0;wchar_t** args=CommandLineToArgvW(GetCommandLineW(),&count);
     std::filesystem::path scan_path,capture_path,history_directory,initial_folder,assistant_context;std::string language,theme,view,types,percentage_base;int page=0;
     int explorer_menu=0, desktop_mcp_port=0;
+    std::string previous_version;
 #ifdef CYDSIZE_UI_PREVIEW
     std::string preview_selection;
     std::filesystem::path preview_providers;
@@ -131,6 +132,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
         else if(i+1<count&&option==L"--capture-input")preview_input=args[++i];
 #endif
         else if(i+1<count&&option==L"--assistant-context")assistant_context=args[++i];
+        else if(i+1<count&&option==L"--cy-updated-from")previous_version=cydsize::utf8(args[++i]);
         else if(option==L"--desktop-mcp")start_desktop_mcp=true;
         else if(option==L"--desktop-mcp-port"){
             if(++i>=count){LocalFree(args);return 4;}
@@ -166,6 +168,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
         try{platform::set_explorer_menu(explorer_menu>0);return 0;}
         catch(...){return 5;}
     }
+    AppUpdates updates;
+    if(!capture_mode&&assistant_context.empty())updates.start(platform::executable_directory(),std::move(previous_version));
     ImGui_ImplWin32_EnableDpiAwareness();
     const HRESULT com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOOPENFILEERRORBOX);
@@ -184,7 +188,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
     int exit_code=0;
     try {
         auto logo = load_logo(instance);
-        Application app(window,capture_mode,history_directory,!assistant_context.empty());
+        Application app(window,updates,capture_mode,history_directory,!assistant_context.empty());
         if(!assistant_context.empty())app.load_assistant_context(assistant_context);
         if(!language.empty())app.set_language(language);if(!theme.empty())app.set_theme(theme);
         if(!logo)throw std::runtime_error("Cannot load application logo");
@@ -214,7 +218,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
         while(!done){
             MSG message;while(PeekMessageW(&message,nullptr,0,0,PM_REMOVE)){TranslateMessage(&message);DispatchMessageW(&message);if(message.message==WM_QUIT)done=true;}if(done)break;
             if(resize_width&&resize_height){render_target_view.Reset();if(FAILED(swap_chain->ResizeBuffers(0,resize_width,resize_height,DXGI_FORMAT_UNKNOWN,0))||!create_target())throw std::runtime_error("Cannot resize Direct3D surface");resize_width=resize_height=0;}
-            if(!capture_mode&&IsIconic(window)){app.pump_desktop();Sleep(30);continue;}
+            if(!capture_mode&&IsIconic(window)){app.pump_desktop();app.poll_updates(false);Sleep(30);continue;}
             ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();
 #ifdef CYDSIZE_UI_PREVIEW
             app.preview_input();
@@ -238,6 +242,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
             }
             const auto present=swap_chain->Present(capture_mode?0:1,0);
             if(present==DXGI_ERROR_DEVICE_REMOVED||present==DXGI_ERROR_DEVICE_RESET)throw std::runtime_error("Direct3D device disconnected");
+            if(!capture_mode)app.poll_updates(present==S_OK);
             if(capture_mode||present==DXGI_STATUS_OCCLUDED)Sleep(10);
         }
     }catch(const std::exception& error){

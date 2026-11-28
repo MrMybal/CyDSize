@@ -1,0 +1,50 @@
+{
+  "$schema": "https://raw.githubusercontent.com/MrMybal/CyInstaller/main/schema/cyinstaller.schema.json",
+  "schema_version": 1,
+  "app": {
+    "id": "mrmybal.cydsize",
+    "name": "CyDSize",
+    "publisher": "CyberAlien",
+    "description": {
+      "en": "Windows disk space analyzer",
+      "fr": "Analyseur d’espace disque pour Windows"
+    },
+    "icon": "assets/cydsize.ico",
+    "license": "LICENSE"
+  },
+  "source": { "github": "MrMybal/CyDSize" },
+  "platforms": {
+    "windows": { "archs": ["x64"], "main_executable": "CyDSize.exe" }
+  },
+  "install": {
+    "scopes": ["user"],
+    "default_scope": "user",
+    "default_dir": "{programs}/{app.name}"
+  },
+  "paths": {
+    "config": "{install_dir}/data/preferences.json",
+    "data": "{install_dir}/data"
+  },
+  "files": {
+    "mutable": ["data/**"]
+  },
+  "portable": {
+    "windows": true,
+    "config": "data",
+    "data": "data",
+    "cache": "data/cache",
+    "logs": "data/logs"
+  },
+  "integration": {
+    "shortcuts": [
+      { "location": "start_menu", "name": "{app.name}", "target": "{install_dir}/CyDSize.exe" }
+    ]
+  },
+  "update": {
+    "channels": ["stable"],
+    "check_interval_hours": 24,
+    "confirm_startup": true,
+    "confirm_attempts": 3
+  },
+  "signing": { "mode": "github" }
+}

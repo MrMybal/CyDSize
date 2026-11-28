@@ -11,14 +11,16 @@
 #include <optional>
 #include "explorer_model.hpp"
 #include "assistant_core.hpp"
+#include "app_updates.hpp"
 #include "desktop_transport.hpp"
 
 class Application {
 public:
-    explicit Application(HWND window, bool capture = false, const std::filesystem::path& history_directory = {}, bool assistant_window = false);
+    Application(HWND window, AppUpdates& updates, bool capture, const std::filesystem::path& history_directory, bool assistant_window);
     ~Application();
     void draw();
     void pump_desktop();
+    void poll_updates(bool presented);
     void enable_desktop_mcp(int port = 0);
     void scan(const std::filesystem::path& path);
     bool scanning() const {
@@ -129,7 +131,10 @@ private:
         bool opened = false;
     };
     std::unique_ptr<DesktopTransport> desktop_;
-    cymcp::LocalAccessProfile desktop_profile_ = cymcp::LocalAccessProfile::free;
+    cymcp::LocalAccessProfile desktop_profile_ = cymcp::LocalAccessProfile::local_controlled;
+    AppUpdates& updates_;
+    bool presented_ = false;
+    bool preferences_ready_ = true;
     std::filesystem::path desktop_data_;
     std::string desktop_scan_id_;
     std::optional<DesktopApproval> desktop_approval_;

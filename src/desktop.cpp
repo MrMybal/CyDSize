@@ -195,6 +195,7 @@ Json Application::desktop_state() {
     }
     return {{"scanId", desktop_scan_id_}, {"scan", std::move(scan)}, {"page", pages[page_]},
         {"mcpAccessProfile", desktop_profile_key()},
+        {"updates", updates_.state()},
         {"folderId", navigation_.current}, {"selection", std::move(selection)},
         {"selectionCount", selected_nodes_.size()}, {"path", path_.data()},
         {"queue", {{"ready", trash_view_.ready}, {"paused", trash_view_.paused},
@@ -479,6 +480,9 @@ Json Application::desktop_action(const Json& args, bool require_confirmation) {
                 return {{"installed", platform::explorer_menu_installed()}};
             });
     }
+    if (action == "check_updates")
+        return confirm_desktop_action(require_confirmation, "Check for updates", {},
+            [this]() -> Json { return {{"opened", updates_.request_update()}}; });
     if (action == "help")
         return {{"opened", platform::open_help(language_, args.value("topic", "overview"))}};
     if (action == "licenses")

@@ -3,8 +3,11 @@ id: sizes
 title: Understanding sizes
 description: Logical bytes, drive capacity, links and the space map.
 section: Guides
-order: 2
-revision: 3
+parent: scanning
+order: 3
+previous: scanning
+next: recycle-bin
+revision: 4
 ---
 
 ## Logical size {#logical}
@@ -30,6 +33,16 @@ The **Percentage base** control applies to the explorer's Share column and selec
 - **Entire scan**: uses full scanned sizes and the scan root's total, wherever you navigate.
 
 For example, if a folder contains 6 KiB of PNG files and 3 KiB of text files plus 5 KiB of other data, filtering to PNG and text gives shares of 66.7% and 33.3% with **Filtered contents**. **Whole folder** includes all 14 KiB in its denominator. Tree ancestors and their descendants overlap, so adding every visible tree row can exceed 100%. Folder view shows only immediate children.
+
+| Base (PNG + text filter) | PNG share | Text share | Denominator |
+| --- | --- | --- | --- |
+| Filtered contents | 6 / 9 = 66.7% | 3 / 9 = 33.3% | 9 KiB matching files |
+| Whole folder | 6 / 14 = 42.9% | 3 / 14 = 21.4% | 14 KiB including hidden types |
+| Entire scan | 6 / scan total | 3 / scan total | Total at the scan root |
+
+```diagram
+{"type":"flow","title":"Choose the percentage denominator","description":"Filtering chooses the visible entries. The percentage base chooses matching bytes, all bytes in the opened folder, or all bytes at the scan root.","nodes":[{"id":"folder","label":"Opened folder: 14 KiB","x":20,"y":150},{"id":"filtered","label":"Filtered contents: 9 KiB","x":340,"y":20,"href":"doc:sizes#map"},{"id":"whole","label":"Whole folder: 14 KiB","x":340,"y":150},{"id":"scan","label":"Entire scan: root total","x":340,"y":280}],"edges":[{"from":"folder","to":"filtered"},{"from":"folder","to":"whole"},{"from":"folder","to":"scan"}]}
+```
 
 The map represents the current folder's immediate children, retaining only entries allowed by the filters. Its areas follow the sizes shown in the list; it fills its panel with those entries. Rectangles with zero bytes have no visible area. Colors distinguish entries and do not indicate whether a file is safe to remove. Every selected entry has an accent outline; its share bar uses the same selection accent. Text is placed beside bars and uses a contrasting foreground on map tiles.
 

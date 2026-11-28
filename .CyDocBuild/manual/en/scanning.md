@@ -3,8 +3,10 @@ id: scanning
 title: Scanning drives and folders
 description: Follow progress, stop scans and understand incomplete results.
 section: Guides
-order: 1
-revision: 5
+order: 2
+previous: quickstart
+next: sizes
+revision: 6
 ---
 
 ## Start and follow a scan {#start}
@@ -17,7 +19,7 @@ Search matches file and folder names, with ASCII case ignored. Matching descenda
 
 The **File types** page has its own extension search and a checkbox per type. Selected extensions are combined with OR, then combined with the explorer name search with AND. **No extension** includes extensionless files. The filter covers descendants throughout the scan: Tree keeps their paths visible, while Folder view shows matching immediate files and folders containing matches. Filtering runs in short batches with progress so controls remain responsive. **Reset filters** clears both names and selected types.
 
-Folder sizes remain full folder totals, even when files are filtered. While a filter is active, recycling and Ctrl+A target file rows; folder recycling is disabled to avoid including hidden nonmatching files. Clear the filters to recycle folders.
+With **Percentage base → Filtered contents**, folder sizes sum matching descendants and the column becomes **Matching size**. **Whole folder** and **Entire scan** keep full scanned sizes. See [the worked example](doc:sizes#map). While a filter is active, recycling and Ctrl+A target file rows; folder recycling is disabled to avoid including hidden nonmatching files. Clear the filters to recycle folders.
 
 ## Stop or restart {#stop}
 
@@ -46,3 +48,5 @@ Directory junctions, symbolic links and other reparse points are listed but skip
 The CSV export contains every retained entry, with its path, logical bytes, file/folder counts, link/access flags and scan status. The JSON export contains the summary, root children, largest files, extension distribution and issue details. The child, largest-file and extension lists default to 100 entries each; up to 2,000 issue details are included.
 
 CSV paths are quoted, Unicode is preserved with a UTF-8 BOM, and formula-like cells are protected for spreadsheet readers. Exports explicitly retain partial-scan information. The export controls become usable once the scan finishes or stops.
+
+Explorer name and type filters do not restrict exported entries. For a guided example, see [Keep a report](doc:quickstart#report). If progress or totals look unexpected, use [Troubleshooting](doc:troubleshooting#partial).

@@ -3,8 +3,10 @@ id: recycle-bin
 title: Recycle files and restore them
 description: Multiple selection, background tasks, cancellation and persistent recovery history.
 section: Guides
-order: 3
-revision: 3
+order: 4
+previous: sizes
+next: troubleshooting
+revision: 4
 ---
 
 ## Select several items {#selection}
@@ -16,6 +18,10 @@ Choose **Actions → Move selection to Recycle Bin**, use the right-click menu, 
 The native scanner remains available during file operations. The displayed sizes are a scan snapshot. After a recycling or restoration operation affects the current root, CyDSize displays a message asking you to press **F5** to refresh the totals.
 
 ## Wait, pause or cancel {#queue}
+
+```diagram
+{"type":"flow","title":"From selection to restoration","description":"A pending request can be cancelled. After successful recycling, use history to request restoration while Windows still retains the item.","nodes":[{"id":"select","label":"Review selection","x":20,"y":20,"href":"doc:recycle-bin#selection"},{"id":"wait","label":"Wait at least 10 seconds","x":320,"y":20},{"id":"cancel","label":"Cancel: leave item intact","x":320,"y":180},{"id":"bin","label":"Windows Recycle Bin","x":700,"y":20},{"id":"restore","label":"Restore from history","x":700,"y":180,"href":"doc:recycle-bin#restore"}],"edges":[{"from":"select","to":"wait"},{"from":"wait","to":"bin","label":"Success"},{"from":"wait","to":"cancel","label":"Before execution"},{"from":"bin","to":"restore","label":"Item retained"}]}
+```
 
 Each recycling task waits **10 seconds** before it can start. Tasks then run one at a time on a dedicated worker thread. The UI never waits for the Windows file operation or history disk writes.
 
@@ -46,3 +52,5 @@ Only local fixed-drive files and folders are supported. Volume roots, reparse po
 An operation interrupted by an unexpected process or system crash is retained for review. If the last Shell result could not be recorded before the interruption, inspect the Windows Recycle Bin and original path manually. Do not restart an uncertain operation blindly.
 
 The [C++ SDK](doc:cpp-sdk#recycle-api) exposes the same queue for native application integrations.
+
+For paused work, conflicts or unavailable items, see [Task troubleshooting](doc:troubleshooting#recycling).

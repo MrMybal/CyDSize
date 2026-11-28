@@ -1,13 +1,17 @@
-# CyDSize 0.2.10
+# CyDSize 0.2.11
 
 [Français](VERSION.fr.md) · **IN DEVELOPMENT**
 
 ## Current build
 
 Windows x64 native application, C++/Python SDKs, CLI and local MCP integration.
-No packaged release is published on GitHub yet; the repository contains the source and generated offline manual.
+[Release 0.2.11](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.11) provides a Windows x64 offline setup and complete managed portable. The repository remains private; authorized manual downloads work, but runtime online updates require anonymously readable assets.
 
 ## Changes
+
+- First published setup and autonomous portable with CyInstaller 0.1.0, explicit GitHub verification (HTTPS/SHA-256, no publisher signature), per-copy engines, preserved data, startup confirmation and rollback.
+- Earlier local signed installations require a separate fresh-copy migration; their trust policy cannot downgrade through an ordinary update.
+- CyUI 1.3.0 and CyDoc 0.2.0; complete English/French learning paths, troubleshooting, diagrams and update guidance.
 
 - Faster directory metadata enumeration with reusable 64 KiB buffers, larger publication batches and fewer progress locks. Automatic desktop/CLI concurrency adapts to storage; manual counts and the compatible reader remain available.
 - Task actions now confirm restore/cancel requests, explain paused queues and show readable per-item errors. Folder timestamp changes no longer block recycling; identity and file-change checks remain active.
@@ -16,7 +20,9 @@ No packaged release is published on GitHub yet; the repository contains the sour
 - Remembered percentage basis: filtered contents (default), whole folder or entire scan, with an explicit denominator.
 - Windows Properties in item context menus and on Alt+Enter.
 - CyDSize integrates native provider discovery, streaming chat and shared automation through CyMCPSDK.
-- CyMCPSDK 0.7.1 (`34d4bca`) adds four local MCP access profiles. Free is the default when preferences have no saved profile. It accepts address-only connections and runs exposed operations without confirmation. Existing profile choices are kept.
+- CyMCPSDK 0.7.5 (`35d2d4f`) announces the open window for local discovery. Compatible CyMCPHub builds can also identify token-protected instances.
+- Local controlled is the default MCP profile when preferences have no saved choice. It accepts address-only connections and uses CyDSize permissions and confirmation prompts. Existing profile choices are kept.
+- CyInstaller provides an offline Windows x64 setup and manages GitHub-verified updates for installed and portable copies while preserving the application data directory.
 - The chat and connected MCP or CLI clients can control the active scan, navigation, settings and Recycle Bin. The integrated chat and controlled MCP profiles use CyDSize confirmation prompts.
 - Fixed an intermittent error when the CLI read a job's status during cancellation.
 - Tree/folder views with double-click navigation, previous-folder history and folder-relative percentages.
@@ -39,7 +45,7 @@ No packaged release is published on GitHub yet; the repository contains the sour
 - Results are a live scan snapshot; press F5 after file operations to refresh sizes.
 - Recoverable recycling supports local fixed drives. History covers items handled by this installation. Restoration requires the data to remain in the Windows Recycle Bin and never overwrites an existing destination.
 - Windows system dialogs and native diagnostics follow the operating system language; CLI/API identifiers remain English.
-- Ask AI requires an installed/authenticated agent client or configured API/local service, plus the bundled Python runtime. Availability and model rights depend on the selected provider; the app never retries a failed question through another provider.
+- Ask AI requires an installed/authenticated agent client or configured API/local service. Availability and model rights depend on the selected provider; the app never retries a failed question through another provider.
 - Live end-to-end generation was checked with Codex; other provider adapters are included but their paid/model-specific generation paths were not all exercised.
 
 ## Issues

@@ -3,8 +3,11 @@ id: sizes
 title: Comprendre les tailles
 description: Taille logique, capacité des lecteurs, liens et carte de l’espace.
 section: Guides
-order: 2
-sourceRevision: 3
+parent: scanning
+order: 3
+previous: scanning
+next: recycle-bin
+sourceRevision: 4
 ---
 
 ## Taille logique {#logical}
@@ -30,6 +33,16 @@ Le réglage **Base des pourcentages** s’applique à la colonne Part de l’exp
 - **Analyse complète** : utilise les tailles complètes et le total de la racine de l’analyse, quel que soit le dossier exploré.
 
 Par exemple, si un dossier contient 6 KiB de PNG et 3 KiB de texte, plus 5 KiB d’autres données, filtrer PNG et texte donne 66,7 % et 33,3 % avec **Contenu filtré**. **Dossier complet** inclut les 14 KiB dans son dénominateur. Les ancêtres et descendants de l’arborescence se recouvrent : additionner toutes ses lignes visibles peut donc dépasser 100 %. La vue dossier affiche seulement les enfants immédiats.
+
+| Base (filtre PNG + texte) | Part PNG | Part texte | Dénominateur |
+| --- | --- | --- | --- |
+| Contenu filtré | 6 / 9 = 66,7 % | 3 / 9 = 33,3 % | 9 KiB de fichiers correspondants |
+| Dossier complet | 6 / 14 = 42,9 % | 3 / 14 = 21,4 % | 14 KiB incluant les types masqués |
+| Analyse complète | 6 / total analysé | 3 / total analysé | Total à la racine de l’analyse |
+
+```diagram
+{"type":"flow","title":"Choisir le dénominateur des pourcentages","description":"Le filtre choisit les entrées visibles. La base choisit les octets correspondants, tous les octets du dossier ouvert ou tous les octets à la racine de l’analyse.","nodes":[{"id":"folder","label":"Dossier ouvert : 14 KiB","x":20,"y":150},{"id":"filtered","label":"Contenu filtré : 9 KiB","x":340,"y":20,"href":"doc:sizes#map"},{"id":"whole","label":"Dossier complet : 14 KiB","x":340,"y":150},{"id":"scan","label":"Analyse : total racine","x":340,"y":280}],"edges":[{"from":"folder","to":"filtered"},{"from":"folder","to":"whole"},{"from":"folder","to":"scan"}]}
+```
 
 La carte représente les enfants immédiats du dossier courant autorisés par les filtres. Leurs surfaces suivent les tailles affichées dans la liste et remplissent le panneau. Une taille nulle n’a pas de surface visible. Les couleurs distinguent les éléments sans indiquer si leur suppression est sûre. Chaque élément sélectionné reçoit un contour d’accent ; sa barre de part utilise le même accent de sélection. Le texte apparaît à côté des barres et utilise une couleur contrastée sur les rectangles de la carte.
 

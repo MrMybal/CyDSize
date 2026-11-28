@@ -2,8 +2,12 @@
 id: cpp-sdk
 title: C++ SDK reference
 description: Embed the scanner, inspect live results and export reports.
-section: API
-order: 4
+section: Integration
+parent: automation
+kind: api
+order: 8
+previous: automation
+next:
 revision: 4
 ---
 

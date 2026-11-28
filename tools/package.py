@@ -44,6 +44,7 @@ def package():
         cyui = source_path('CYDSIZE_CYUI_SOURCE_DIR')
         for source, names in (
             (mcp, {'LICENSE': 'CyMCPSDK-MIT.txt', 'THIRD_PARTY_NOTICES.md': 'CyMCPSDK-THIRD_PARTY.md',
+                   'third_party/curl/COPYING': 'curl.txt',
                    'third_party/picosha2/LICENSE': 'PicoSHA2-MIT.txt', 'third_party/httplib/LICENSE': 'httplib-MIT.txt',
                    'third_party/nlohmann/LICENSE.MIT': 'nlohmann-3.12-MIT.txt'}),
             (cyui, {'third_party/md4c/LICENSE.md': 'MD4C-MIT.txt', 'third_party/scintilla/License.txt': 'Scintilla.txt',

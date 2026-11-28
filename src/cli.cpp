@@ -14,7 +14,7 @@ using cymcp::Json;
 
 void help() {
     std::cout <<
-        "CyDSize 0.2.10 / CyMCPSDK " << cymcp::version << "\n"
+        "CyDSize 0.2.11 / CyMCPSDK " << cymcp::version << "\n"
         "  cydsize-cli drives\n"
         "  cydsize-cli scan PATH [--json FILE] [--csv FILE] [--threads auto|1..8]\n"
         "                       [--limit 100] [--max-nodes 80000000] [--progress] [--compatible-reader]\n"

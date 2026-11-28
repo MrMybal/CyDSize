@@ -3,8 +3,10 @@ id: recycle-bin
 title: Mettre à la corbeille et restaurer
 description: Sélection multiple, tâches en arrière-plan, annulation et historique persistant.
 section: Guides
-order: 3
-sourceRevision: 3
+order: 4
+previous: sizes
+next: troubleshooting
+sourceRevision: 4
 ---
 
 ## Sélectionner plusieurs éléments {#selection}
@@ -16,6 +18,10 @@ Choisissez **Actions → Mettre la sélection à la corbeille**, utilisez le men
 Le moteur d’analyse reste disponible pendant les opérations. Les tailles affichées sont un instantané de l’analyse. Lorsqu’une mise à la corbeille ou une restauration affecte la racine courante, CyDSize invite à appuyer sur **F5** pour actualiser les totaux.
 
 ## Attendre, suspendre ou annuler {#queue}
+
+```diagram
+{"type":"flow","title":"De la sélection à la restauration","description":"Une demande en attente peut être annulée. Après une mise à la corbeille réussie, demandez la restauration depuis l’historique tant que Windows conserve l’élément.","nodes":[{"id":"select","label":"Examiner la sélection","x":20,"y":20,"href":"doc:recycle-bin#selection"},{"id":"wait","label":"Attendre au moins 10 secondes","x":320,"y":20},{"id":"cancel","label":"Annuler : élément intact","x":320,"y":180},{"id":"bin","label":"Corbeille Windows","x":700,"y":20},{"id":"restore","label":"Restaurer depuis l’historique","x":700,"y":180,"href":"doc:recycle-bin#restore"}],"edges":[{"from":"select","to":"wait"},{"from":"wait","to":"bin","label":"Réussite"},{"from":"wait","to":"cancel","label":"Avant exécution"},{"from":"bin","to":"restore","label":"Élément conservé"}]}
+```
 
 Chaque tâche de mise à la corbeille attend **10 secondes** avant de pouvoir démarrer. Les tâches sont ensuite exécutées une par une dans un thread dédié. L’interface n’attend ni l’opération Windows ni les écritures de l’historique sur le disque.
 
@@ -46,3 +52,5 @@ Les fichiers et dossiers de disques locaux fixes sont pris en charge. Les racine
 Une opération interrompue par un arrêt imprévu du processus ou du système reste inscrite pour vérification. Si le dernier résultat Windows n’a pas pu être enregistré avant l’arrêt, examinez manuellement la corbeille Windows et le chemin d’origine. Ne relancez pas aveuglément une opération incertaine.
 
 Le [SDK C++](doc:cpp-sdk#recycle-api) expose la même file pour les intégrations natives.
+
+Pour une tâche en pause, un conflit ou un élément indisponible, consultez le [dépannage des tâches](doc:troubleshooting#recycling).

@@ -2,14 +2,28 @@
 id: overview
 title: Bienvenue dans CyDSize
 description: Repérez les dossiers et fichiers qui occupent vos lecteurs Windows.
-section: Guides
+section: Premiers pas
 order: 0
-sourceRevision: 8
+previous:
+next: quickstart
+sourceRevision: 10
 ---
 
 ## Votre disque en un coup d’œil {#getting-started}
 
-CyDSize analyse la taille des fichiers et dossiers sous Windows. Choisissez un lecteur ou un dossier, lancez une analyse et suivez les résultats à mesure qu’ils apparaissent. L’interface utilise CyUI ; ce manuel hors ligne est généré par CyDoc.
+CyDSize aide à repérer les fichiers et dossiers qui occupent de l’espace sous Windows. Il analyse les métadonnées des fichiers, permet de parcourir les résultats à mesure de leur arrivée et peut programmer la mise à la corbeille des éléments inutiles. Il mesure les longueurs logiques ; un élément volumineux n’est pas nécessairement supprimable sans risque.
+
+| Vous souhaitez… | Commencez par |
+| --- | --- |
+| Repérer de gros fichiers pour la première fois | [Première analyse guidée](doc:quickstart) |
+| Installer, actualiser ou déplacer un portable | [Guide de distribution et de mise à jour](doc:updates) |
+| Comprendre la progression, les filtres ou les exports | [Lancer une analyse](doc:scanning) |
+| Expliquer une taille ou un pourcentage | [Comprendre les tailles](doc:sizes) |
+| Recycler, annuler ou restaurer | [Guide de la corbeille](doc:recycle-bin) |
+| Résoudre un résultat inattendu | [Dépannage](doc:troubleshooting) |
+| Utiliser un assistant, un script ou un SDK | [Choisir une intégration](doc:automation#choose) |
+
+Pour une analyse rapide :
 
 1. Ouvrez **CyDSize.exe** et acceptez la demande UAC Windows. Les droits administrateur sont obligatoires ; si l’élévation est refusée, l’application ne démarre pas.
 2. Sélectionnez un lecteur dans **Lecteur**, en haut, puis cliquez sur **Analyser**, ou utilisez le bouton de dossier. Vous pouvez aussi saisir un chemin et appuyer sur Entrée.
@@ -19,6 +33,12 @@ CyDSize analyse la taille des fichiers et dossiers sous Windows. Choisissez un l
 Vous pouvez sélectionner plusieurs fichiers ou dossiers et les envoyer à la corbeille Windows dans une file d’arrière-plan annulable. Un historique persistant permet de les restaurer ensuite. Consultez [La corbeille et la restauration](doc:recycle-bin). **Afficher dans l’Explorateur** retrouve un élément dans Windows.
 
 ## Explorer les résultats {#explore}
+
+```image
+{"id":"explorer-overview","src":"assets/explorer-fr.png","alt":"Explorateur CyDSize en français avec les tailles, les parts et la barre d’état de l’analyse.","title":"Lire les résultats dans l’explorateur","controls":"minimal"}
+```
+
+L’explorateur est l’espace de travail principal. Commencez par la liste ; ouvrez la carte ou les détails lorsqu’ils servent votre tâche.
 
 Choisissez **Arborescence** pour développer les dossiers avec leurs flèches, ou **Vue dossier** pour ne voir que le contenu du dossier courant. Double-cliquez sur un dossier pour y entrer. **Retour** (Alt+Gauche) revient au dossier précédemment visité ; la flèche vers le haut (Alt+Haut) ouvre son parent et le bouton d’accueil revient à la racine de l’analyse. Le mode de vue est mémorisé.
 
@@ -64,5 +84,9 @@ Vous pouvez enregistrer le chemin courant, le nombre de threads et la limite d�
 Dans **Options → Explorateur Windows**, ajoutez ou retirez **CyDSize get** du menu contextuel de l’utilisateur Windows courant. Cette entrée lance une analyse avec élévation du dossier, du lecteur ou du fond de dossier choisi. Sous Windows 11, elle se trouve dans **Afficher plus d’options**. Ajoutez-la depuis le dossier portable que vous comptez conserver ; si vous déplacez l’application, ajoutez-la de nouveau depuis son nouvel emplacement.
 
 Pour les scripts et les assistants, consultez [MCP, CLI et Python](doc:automation) et le [SDK C++](doc:cpp-sdk).
+
+## Lire ce manuel {#manual}
+
+Appuyez sur **F1** ou ouvrez **Documentation/Documentation.html** avec son dossier **DocData/** complet. La lecture fonctionne hors ligne. Utilisez l’arbre des sujets ou **Ctrl+K** pour rechercher ; les résultats peuvent mener directement à la section correspondante. Le fil d’Ariane situe le sujet, tandis que les liens précédent/suivant suivent le parcours conseillé. Passez de l’anglais au français en conservant le sujet et la section. **Mon espace** regroupe les favoris et notes de votre navigateur.
 
 CyDSize et ses SDK sont distribués sous GNU GPLv3 (`GPL-3.0-only`). Copyright (C) 2026 CyDSize contributors. La redistribution et la modification sont permises selon cette licence ; le logiciel est fourni sans garantie. **Options → Licences** ouvre le texte intégral de la licence de l’application. Les dépendances conservent leurs propres notices.

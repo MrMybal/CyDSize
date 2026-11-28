@@ -2,8 +2,12 @@
 id: cpp-sdk
 title: Référence du SDK C++
 description: Intégrez le moteur, suivez les résultats et exportez les rapports.
-section: API
-order: 4
+section: Intégration
+parent: automation
+kind: api
+order: 8
+previous: automation
+next:
 sourceRevision: 4
 ---
 

@@ -3,9 +3,29 @@ id: automation
 title: Chat, MCP, CLI and Python
 description: Control the live CyDSize window or run independent scans from scripts and assistants.
 section: Integration
-order: 3
-revision: 10
+order: 7
+previous:
+next: cpp-sdk
+revision: 13
 ---
+
+## Choose an integration {#choose}
+
+Use the built-in assistant to work in CyDSize without configuring an external client. Use desktop MCP to control the open window from another client. Use the standalone CLI, MCP or Python SDK for independent scans with retained reports. These independent jobs do not change the scan displayed in the window.
+
+| Goal | Entry point | Continue with |
+| --- | --- | --- |
+| Chat about the current scan | **Ask AI** | [Assistant](doc:automation#assistant) |
+| Control the open window | **MCP / SDK → Start desktop MCP** | [Desktop connection](doc:automation#desktop) |
+| Run an independent scan | `cydsize-cli.exe scan` or stdio `mcp` | [CLI](doc:automation#cli) / [MCP](doc:automation#mcp) |
+| Reuse Python scripts | `Client.scan` / `Client.drives` | [Python SDK](doc:automation#python) |
+| Embed the native scanner | `CyDSize::Core` | [C++ SDK](doc:cpp-sdk) |
+
+```graph
+{"id":"integration-map","title":"Window control and independent reports","controls":"minimal","nodes":[{"id":"client","title":"External client","description":"Choose the desktop service for the current window or the standalone CLI/MCP for independent reports.","x":0,"y":0,"outputs":[{"id":"desktop","label":"Desktop MCP","type":"exec"},{"id":"jobs","label":"Standalone CLI / MCP","type":"exec"}],"href":"doc:automation#choose"},{"id":"window","title":"Open CyDSize window","description":"Uses the displayed scan, current selection and the window’s permissions and profile.","x":340,"y":0,"inputs":[{"id":"in","label":"Window operations","type":"exec"}],"href":"doc:automation#desktop"},{"id":"worker","title":"Independent scan","description":"Creates a retained job, separate from the scan displayed in the window.","x":340,"y":210,"inputs":[{"id":"in","label":"Scan request","type":"exec"}],"outputs":[{"id":"report","label":"Result","type":"data"}],"href":"doc:automation#mcp"},{"id":"reports","title":"Retained reports","description":"Read JSON/CSV reports by job ID and follow resource chunks for large results.","x":680,"y":210,"inputs":[{"id":"in","label":"JSON / CSV","type":"data"}],"href":"doc:automation#mcp"}],"links":[{"from":["client","desktop"],"to":["window","in"]},{"from":["client","jobs"],"to":["worker","in"]},{"from":["worker","report"],"to":["reports","in"]}]}
+```
+
+The graph's text view lists each role and its connections, with direct documentation links. Choose **Explore graph** to pan or zoom; **Escape** returns to reading. For connection failures, see [Troubleshooting](doc:troubleshooting#connection).
 
 ## Use the assistant {#assistant}
 
@@ -17,7 +37,7 @@ Detection runs in the background and reports installation or configuration. Actu
 
 ## Control the open window {#desktop}
 
-For an external assistant or script, choose a profile under **MCP / SDK → Control the open window** and click **Start desktop MCP**. Copy the desktop configuration into a client that supports Streamable HTTP. The service listens on `127.0.0.1`. **Free** is the default for new installations and preferences without a saved profile. CyDSize keeps an existing profile selection. Stop the service before changing its profile.
+For an external assistant or script, choose a profile under **MCP / SDK → Control the open window** and click **Start desktop MCP**. Copy the desktop configuration into a client that supports Streamable HTTP. The service listens on `127.0.0.1`. **Local controlled** is the default for new installations and preferences without a saved profile. CyDSize keeps an existing profile selection. Stop the service before changing its profile.
 
 | Profile | Connection | Operations |
 | --- | --- | --- |
@@ -28,7 +48,9 @@ For an external assistant or script, choose a profile under **MCP / SDK → Cont
 
 While **Free** is running, any process on the computer can call the exposed tools with the window's permissions. The service starts only when enabled. Token profiles generate a fresh token at each start and include the Authorization header in the copied configuration. The integrated chat uses its own existing permissions and works with the service stopped.
 
-In a terminal, replace PORT with the number displayed in CyDSize. This example assumes **Free**, reads the current state and opens the Largest files page.
+CyMCPHub can discover the running service by probing local listeners. Hub builds that support `/.well-known/cymcp` can identify the window even when the profile requires a token. The public loopback response contains only the name `CyDSize`, the MCP server version, the `mcp` protocol, the path `/mcp` and `requiresToken` for the active profile. Connections and tool calls follow the profile shown in the app.
+
+In a terminal, replace PORT with the number displayed in CyDSize. This example uses **Local controlled** to read the current state and open the Largest files page.
 
     .\cydsize-cli.exe --connect http://127.0.0.1:PORT list-operations
     .\cydsize-cli.exe --connect http://127.0.0.1:PORT invoke desktop_state
