@@ -7,7 +7,7 @@ parent: overview
 order: 1.5
 previous: quickstart#installation
 next: quickstart#first-scan
-revision: 2
+revision: 3
 ---
 
 ## Choose a Windows x64 distribution {#download}
@@ -20,7 +20,9 @@ Download from the [CyDSize 0.2.11 release](https://github.com/MrMybal/CyDSize/re
 | `CyDSize-0.2.11-win-x64-portable.zip` | Complete portable: extract the whole archive into its own folder. |
 | `*-portable-payload.zip` and `CyDSize-0.2.11-win-x64.zip` | Update payloads for CyInstaller; use the complete portable or setup to start using the application. |
 
-The setup creates a Start menu shortcut. In either edition, start `CyDSize.exe` and accept the Windows elevation prompt. The portable also includes `Launch-French.cmd` and the standalone **CyInstallerUpdate.exe** updater. Keep the complete extracted directory together.
+The setup proposes `%LOCALAPPDATA%\Programs\CyDSize` for the current user and lets you choose another folder with the required write permissions. Program Files is not mandatory. The application, final default folder, Start menu shortcut and Windows uninstall entry are named **CyDSize**. Choose an empty folder for a fresh installation; migrate an occupied legacy folder first.
+
+In either edition, start `CyDSize.exe` and accept the Windows elevation prompt. The portable also includes `Launch-French.cmd` and the standalone **CyInstallerUpdate.exe** updater. Keep the complete extracted directory together.
 
 ## Keep your data and move a portable {#data}
 
@@ -53,6 +55,8 @@ For an unmanaged portable, close it, extract the new complete portable into a se
 Earlier **local** 0.2.10 installer builds used Ed25519. No such release was published in this repository, but an installation made from one of those setups retains its signed trust policy. An installation that adopted Ed25519 or root authority verification refuses an ordinary downgrade to GitHub mode. Keep that policy intact.
 
 To migrate without replacing it, use the new managed portable in a separate folder and transfer the backed-up `data/`. If you prefer the installed edition, back up `data/`, uninstall the old registered installation while retaining its data, then install the new setup into an empty folder and restore your backup. Retain the old trusted setup and backup until the new copy works. Do not erase or edit a receipt to bypass verification.
+
+Changing the default folder affects new installations only. An existing managed copy keeps its registered path, including an earlier custom folder. To relocate an installed copy, close it, back up `data/` outside the program folder, uninstall through its registered CyInstaller entry while keeping user data, then install into the chosen empty destination and restore the backup. If retained data still occupies the intended target, preserve it outside that folder and check that the target is empty before setup. Never rename an installed folder manually or edit receipt/registry paths. This packaging correction keeps version 0.2.11 and does not trigger a same-version online update.
 
 ## Roll back or recover {#recovery}
 

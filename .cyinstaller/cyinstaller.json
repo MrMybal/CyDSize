@@ -19,7 +19,8 @@
   "install": {
     "scopes": ["user"],
     "default_scope": "user",
-    "default_dir": "{programs}/{app.name}"
+    "default_dir": "{programs}/{app.name}",
+    "allow_custom_dir": true
   },
   "paths": {
     "config": "{install_dir}/data/preferences.json",

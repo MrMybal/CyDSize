@@ -7,7 +7,7 @@ parent: overview
 order: 1.5
 previous: quickstart#installation
 next: quickstart#first-scan
-sourceRevision: 2
+sourceRevision: 3
 ---
 
 ## Choisir une distribution Windows x64 {#download}
@@ -20,7 +20,9 @@ Téléchargez depuis la [release CyDSize 0.2.11](https://github.com/MrMybal/CyDS
 | `CyDSize-0.2.11-win-x64-portable.zip` | Portable complet : extrayez toute l’archive dans son propre dossier. |
 | `*-portable-payload.zip` et `CyDSize-0.2.11-win-x64.zip` | Payloads de mise à jour CyInstaller ; utilisez le portable complet ou le setup pour commencer à utiliser l’application. |
 
-Le setup crée un raccourci au menu Démarrer. Dans les deux éditions, lancez `CyDSize.exe` et acceptez l’élévation Windows. Le portable contient aussi `Launch-French.cmd` et l’outil de mise à jour autonome **CyInstallerUpdate.exe**. Conservez tout le dossier extrait ensemble.
+Le setup propose `%LOCALAPPDATA%\Programs\CyDSize` pour l’utilisateur courant et permet de choisir un autre dossier avec les droits d’écriture nécessaires. Program Files n’est pas imposé. L’application, le dossier final par défaut, le raccourci du menu Démarrer et l’entrée de désinstallation Windows portent le nom **CyDSize**. Choisissez un dossier vide pour une installation neuve ; migrez d’abord un ancien dossier occupé.
+
+Dans les deux éditions, lancez `CyDSize.exe` et acceptez l’élévation Windows. Le portable contient aussi `Launch-French.cmd` et l’outil de mise à jour autonome **CyInstallerUpdate.exe**. Conservez tout le dossier extrait ensemble.
 
 ## Conserver les données et déplacer un portable {#data}
 
@@ -53,6 +55,8 @@ Pour un portable non géré, fermez-le, extrayez le nouveau portable complet dan
 Les anciens builds **locaux** de l’installateur 0.2.10 utilisaient Ed25519. Aucune release correspondante n’a été publiée dans ce dépôt, mais une installation issue de ces setups conserve sa politique de confiance signée. Une installation ayant adopté Ed25519 ou une autorité racine refuse un retour au mode GitHub par mise à jour ordinaire. Préservez cette politique.
 
 Pour migrer sans la remplacer, utilisez le nouveau portable géré dans un dossier distinct et transférez le dossier `data/` sauvegardé. Si vous préférez l’édition installée, sauvegardez `data/`, désinstallez l’ancienne installation enregistrée en conservant ses données, puis utilisez le nouveau setup dans un dossier vide et restaurez votre sauvegarde. Gardez l’ancien setup de confiance et la sauvegarde jusqu’à validation. N’effacez et ne modifiez pas un reçu pour contourner la vérification.
+
+Changer le dossier par défaut concerne uniquement les nouvelles installations. Une copie gérée existante conserve son chemin enregistré, y compris un ancien dossier personnalisé. Pour déplacer une copie installée, fermez-la, sauvegardez `data/` hors du dossier du programme, désinstallez par son entrée CyInstaller enregistrée en conservant les données, puis installez dans la destination vide choisie et restaurez la sauvegarde. Si les données conservées occupent encore la cible souhaitée, préservez-les hors de ce dossier et vérifiez que la cible est vide avant le setup. Ne renommez jamais manuellement le dossier installé et ne modifiez pas les chemins de son reçu ou du registre. Cette correction de paquetage conserve la version 0.2.11 et ne déclenche pas de mise à jour en ligne vers la même version.
 
 ## Revenir en arrière ou récupérer {#recovery}
 

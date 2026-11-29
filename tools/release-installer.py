@@ -45,6 +45,8 @@ def main():
     policy = json.loads((ROOT / '.cyinstaller/cyinstaller.json').read_text(encoding='utf-8'))
     if policy['signing'] != {'mode': 'github'}:
         parser.error('This distribution explicitly requires signing.mode=github')
+    if policy['app']['name'] != 'CyDSize' or policy['install'].get('allow_custom_dir') is not True:
+        parser.error('Keep the product name CyDSize and explicitly allow custom installation directories')
     if args.previous:
         previous = json.loads(args.previous.read_text(encoding='utf-8'))
         if previous.get('signing', {}).get('mode') != 'github':
