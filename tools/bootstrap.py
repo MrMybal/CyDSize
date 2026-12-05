@@ -19,7 +19,7 @@ def revision(source, *, allow_unborn=False):
 
 for name, spec in json.loads((ROOT / 'dependencies.lock.json').read_text()).items():
     local = (ROOT / spec['local']).resolve() if 'local' in spec else None
-    if name != 'CyUI' and local and (local / 'CMakeLists.txt').is_file():
+    if name not in ('CyUI', 'CyMCPSDK') and local and (local / 'CMakeLists.txt').is_file():
         head = revision(local)
         if head != spec['commit']:
             print(f'{name}: shared checkout is at another revision; preparing an isolated pinned checkout')
@@ -28,7 +28,7 @@ for name, spec in json.loads((ROOT / 'dependencies.lock.json').read_text()).item
             continue
     destination = ROOT / 'external' / ('CyUI-Chat' if name == 'CyUI' else name)
     if destination.exists():
-        if name == 'CyUI':
+        if name in ('CyUI', 'CyMCPSDK'):
             if destination.resolve() != destination or not (destination / '.git').is_dir():
                 raise SystemExit(f'{destination} must be a standalone checkout. Existing files left intact.')
             changes = subprocess.check_output(
@@ -36,10 +36,10 @@ for name, spec in json.loads((ROOT / 'dependencies.lock.json').read_text()).item
                  'status', '--porcelain'], text=True)
             if changes:
                 raise SystemExit(f'{name} has local changes in {destination}. Existing checkout left intact.')
-        head = revision(destination, allow_unborn=name == 'CyUI')
+        head = revision(destination, allow_unborn=name in ('CyUI', 'CyMCPSDK'))
         if head == spec['commit']:
             continue
-        if name != 'CyUI':
+        if name not in ('CyUI', 'CyMCPSDK'):
             raise SystemExit(f'{name} is at {head}; expected {spec["commit"]}. Existing checkout left intact.')
     else:
         destination.mkdir(parents=True)

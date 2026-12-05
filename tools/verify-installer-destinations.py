@@ -17,7 +17,7 @@ import winreg
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.2.11'
+VERSION = json.loads((ROOT / '.CyDocBuild/cydoc.config.json').read_text('utf-8'))['version']
 REGISTRY = r'Software\CyInstaller-Sandbox\HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\mrmybal.cydsize'
 
 
@@ -56,7 +56,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cyinstall', required=True, type=Path)
     parser.add_argument('--release', required=True, type=Path)
+    parser.add_argument('--previous-version', default='0.2.11')
     args = parser.parse_args()
+    previous_version = args.previous_version
     engine = args.cyinstall.resolve(strict=True)
     release = args.release.resolve(strict=True)
     runpy.run_path(str(ROOT / 'tools/release-installer.py'))['verify_engine'](engine)
@@ -64,7 +66,7 @@ def main():
     assert manifest['app']['id'] == 'mrmybal.cydsize' and manifest['app']['name'] == 'CyDSize'
     assert manifest['install']['default_dir'] == '{programs}/{app.name}'
     assert manifest['install']['allow_custom_dir'] is True and manifest['signing'] == {'mode': 'github'}
-    report = ROOT / 'artifacts/repack-0.2.11'
+    report = ROOT / 'artifacts' / ('release-' + VERSION + '-destinations')
     report.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='destinations-', dir=report))
     env = {key: value for key, value in os.environ.items() if key not in ('CYINSTALLER_SIGNING_KEY', 'CYINSTALLER_ROTATE_FROM_KEY')}
@@ -133,17 +135,17 @@ def main():
         shutil.copytree(release, mirror / ('v' + VERSION))
         env['CYI_RELEASES_DIR'] = str(work / 'releases')
         payload = work / 'old-payload'
-        extract(ROOT / 'dist/installer/v0.2.10/CyDSize-0.2.10-win-x64.zip', payload)
+        extract(ROOT / 'dist/installer' / ('v' + previous_version) / f'CyDSize-{previous_version}-win-x64.zip', payload)
         project = work / 'project'
         (project / 'assets').mkdir(parents=True)
         shutil.copy2(release / 'cyinstaller.json', project / 'cyinstaller.json')
         shutil.copy2(ROOT / 'resources/cydsize.ico', project / 'assets/cydsize.ico')
         shutil.copy2(ROOT / 'LICENSE', project / 'LICENSE')
-        (project / 'CHANGELOG.md').write_text('## [0.2.10]\n\n- Unpublished destination test baseline using the earlier application binary.\n', encoding='utf-8')
-        baseline = mirror / 'v0.2.10'
+        (project / 'CHANGELOG.md').write_text(f'## [{previous_version}]\n\n- Unpublished destination test baseline using the earlier application binary.\n', encoding='utf-8')
+        baseline = mirror / ('v' + previous_version)
         env['CYI_SANDBOX'] = str(work / 'generation-sandbox')
         command(engine, 'release', '--manifest', project / 'cyinstaller.json', '--changelog', project / 'CHANGELOG.md',
-                '--app-dir', payload, '--platform', 'win-x64', '--version', '0.2.10', '--out', baseline, '--no-websetup')
+                '--app-dir', payload, '--platform', 'win-x64', '--version', previous_version, '--out', baseline, '--no-websetup')
         for mode in ('default', 'custom'):
             sandbox = work / (mode + '-sandbox')
             env['CYI_SANDBOX'] = str(sandbox)
@@ -162,6 +164,16 @@ def main():
                 assert Path(entry['InstallLocation']) == target and shortcut.is_file()
                 command(local, 'verify')
 
+            # A fresh unrelated occupied folder must remain untouched. Recognized
+            # folders left by this engine's own uninstall support reinstallation.
+            unrelated = work / (mode + '-unrelated') / 'CyDSize'
+            unrelated.mkdir(parents=True)
+            marker = unrelated / 'user-owned.txt'
+            marker.write_text('Unrelated user data', encoding='utf-8')
+            occupied = subprocess.run([str(release / f'CyDSize-{VERSION}-win-x64-setup.exe'), '--silent', '--dir', str(unrelated)],
+                                      env=env, capture_output=True, timeout=150)
+            assert occupied.returncode != 0 and not (unrelated / 'CyDSize.exe').exists(), (occupied.returncode, occupied.stdout, occupied.stderr)
+            assert marker.read_text('utf-8') == 'Unrelated user data'
             run(release / f'CyDSize-{VERSION}-win-x64-setup.exe', '--silent', *options)
             check_installed(VERSION)
             launch(target, state)
@@ -170,19 +182,23 @@ def main():
             saved = {str(p.relative_to(data)): digest(p) for p in data.rglob('*') if p.is_file()}
             command(local, 'uninstall', '--yes')
             wait(lambda: not (target / 'CyDSize.exe').exists(), 'uninstall application files')
+            wait(lambda: not (target / '_cyinstall').exists(), 'deferred engine cleanup before reinstallation')
             assert not shortcut.exists() and registry() is None
             assert all(digest(data / name) == value for name, value in saved.items())
-            occupied = subprocess.run([str(release / f'CyDSize-{VERSION}-win-x64-setup.exe'), '--silent', *map(str, options)],
-                                      env=env, capture_output=True, timeout=150)
-            assert occupied.returncode != 0 and not (target / 'CyDSize.exe').exists()
+            run(release / f'CyDSize-{VERSION}-win-x64-setup.exe', '--silent', *options)
+            check_installed(VERSION)
+            assert all(digest(data / name) == value for name, value in saved.items())
+            command(local, 'uninstall', '--yes')
+            wait(lambda: not (target / 'CyDSize.exe').exists(), 'uninstall reinstalled application files')
+            wait(lambda: not (target / '_cyinstall').exists(), 'deferred engine cleanup after reinstallation')
             assert all(digest(data / name) == value for name, value in saved.items())
             backup = work / (mode + '-data-backup')
             shutil.copytree(data, backup)
             assert data.resolve().is_relative_to(work.resolve())
             shutil.rmtree(data)  # Only the identified test data, already verified in the external backup.
             wait(lambda: not target.exists() or not any(target.iterdir()), 'empty destination after uninstall')
-            run(baseline / 'CyDSize-0.2.10-win-x64-setup.exe', '--silent', *options)
-            check_installed('0.2.10')
+            run(baseline / f'CyDSize-{previous_version}-win-x64-setup.exe', '--silent', *options)
+            check_installed(previous_version)
             shutil.copytree(backup, data, dirs_exist_ok=True)
             command(local, 'update', '--download-only', expected=102)
             command(local, 'update', '--apply')
@@ -190,8 +206,9 @@ def main():
             assert all(digest(data / name) == value for name, value in saved.items())
             launch(target, state)
             command(local, 'uninstall', '--yes')
+            wait(lambda: not (target / '_cyinstall').exists(), 'deferred engine cleanup after update')
             assert registry() is None and not shortcut.exists() and (data / 'preserve.txt').read_text() == 'Destination test: preserve user data.'
-            checks.append(mode + ': actual setup, canonical labels, startup, occupied-folder refusal, supported reinstall with data, 0.2.10-to-0.2.11 update at the same path and data-preserving uninstall')
+            checks.append(mode + ': actual setup, canonical labels, startup, occupied-folder refusal, supported reinstall with data, ' + previous_version + '-to-' + VERSION + ' update at the same path and data-preserving uninstall')
             print('PASS:', checks[-1], flush=True)
 
         portable = work / 'portable'

@@ -15,7 +15,7 @@ from urllib.error import HTTPError
 
 from build import ROOT
 
-SDK_VERSION = '0.7.5'
+SDK_VERSION = '0.8.0'
 PROBE = ROOT / 'build/native/test-tools/Release/cydsize-mcp-probe.exe'
 SKIP_NATIVE_PROBE = False
 
@@ -71,7 +71,10 @@ def open_mcp(url, authorization=None):
     rpc('notifications/initialized', {})
 
     def call(name, arguments, identifier):
-        reply = rpc('tools/call', {'name': name, 'arguments': arguments}, identifier)
+        gateway = name in ('cy_tools_search', 'cy_tools_describe', 'cy_tools_call',
+                           'cy_resources_read', 'cy_resources_grep', 'cy_tools_execute')
+        reply = rpc('tools/call', {'name': name if gateway else 'cy_tools_call',
+                    'arguments': arguments if gateway else {'name': name, 'arguments': arguments}}, identifier)
         assert not reply.get('isError'), reply
         return reply['structuredContent']
 
@@ -175,7 +178,9 @@ def run(base, profile=None):
                         raise AssertionError('Protected MCP accepted an absent or invalid token')
             assert cli('describe', 'desktop_scan')['name'] == 'desktop_scan'
             rpc, mcp = open_mcp(connection['url'], authorization)
-            assert 'desktop_task_action' in {tool['name'] for tool in rpc('tools/list', {}, 2)['tools']}
+            assert 'cy_tools_search' in {tool['name'] for tool in rpc('tools/list', {}, 2)['tools']}
+            found = mcp('cy_tools_search', {'category': 'desktop', 'query': 'Recycle Bin'}, 3)
+            assert 'desktop.task_action' in {tool['name'] for tool in found['tools']}
 
             def scan_done():
                 request = Request(address + '/v1', json.dumps({'method':'invoke','name':'desktop_state','arguments':{}}).encode(),

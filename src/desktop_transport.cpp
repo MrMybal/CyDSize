@@ -92,7 +92,7 @@ struct DesktopTransport::Impl {
     std::string token;
 
     explicit Impl(std::filesystem::path directory) {
-        cydsize::AutomationOptions options;
+        auto options = cydsize::automation_environment_options();
         options.directory = std::move(directory);
         options.restrict_scan = true;
         options.desktop_profiles = true;
@@ -169,12 +169,13 @@ void DesktopTransport::listen(cymcp::LocalAccessProfile profile, int port) {
     auto& state = *impl_;
     const auto access = cymcp::local_access_settings(profile);
     const auto registry = state.automation->registry(!access.control_operations);
+    const auto tools = state.automation->tools(!access.control_operations);
     try {
         cymcp::LocalMcpEndpoint mcp;
         mcp.name = "CyDSize";
         mcp.version = cymcp::version;
         mcp.requires_token = [required = access.require_token] { return required; };
-        state.server = std::make_unique<cymcp::McpServer>(*registry, mcp.name,
+        state.server = std::make_unique<cymcp::McpServer>(*tools, mcp.name,
                                                           state.automation->server_options());
         mcp.handler = [server = state.server.get()](const Json& request, const cymcp::CallContext& context) {
             return server->handle(request, context);

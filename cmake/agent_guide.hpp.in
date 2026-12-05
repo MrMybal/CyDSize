@@ -1,0 +1,5 @@
+#pragma once
+#include <string_view>
+namespace cydsize {
+inline constexpr std::string_view agent_guide = R"CYDSIZE_GUIDE(@CYDSIZE_AGENT_GUIDE@)CYDSIZE_GUIDE";
+}

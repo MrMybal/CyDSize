@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "ai-guide",
+      "title": "CyDSize agent guide",
+      "uri": "cydsize://documentation/ai",
+      "kind": "ai",
+      "format": "markdown",
+      "mime_type": "text/markdown",
+      "language": "en",
+      "path": "AgentGuide.md"
+    },
+    {
+      "id": "app-manual",
+      "title": "CyDSize complete manual / Manuel complet",
+      "uri": "file:///D:/Apps/CyDSize/Documentation/Documentation.html#/en/automation",
+      "kind": "app",
+      "format": "cydoc",
+      "mime_type": "text/html",
+      "description": "Set this link to your installation before enabling the index. French route: #/fr/automation."
+    }
+  ]
+}

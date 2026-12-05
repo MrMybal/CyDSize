@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.12] - 2026-12-05
+
+- CyMCPSDK 0.8.0 with embedded Code Mode enabled by default and a built-in lazy documentation index.
+- Discover API categories, load schemas on demand and filter retained results with native paginated grep without replaying commands.
+- Embedded readable AI guide and installation-relative CyDoc link, with configurable opt-outs and custom indexes.
+- Shared application-owned CyInsight instrumentation remains optional; policies, schemas, cancellation and result ownership are preserved.
+- Windows x64 setup, complete portable and update payloads built and tested locally; no GitHub Actions workflow.
+
 ## [0.2.11] - 2026-11-28
 
 - First published Windows x64 installer and autonomous portable release, using the verified CyInstaller 0.1.0 engine.

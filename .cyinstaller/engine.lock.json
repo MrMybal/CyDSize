@@ -1,8 +1,9 @@
 {
   "repository": "MrMybal/CyInstaller",
-  "tag": "v0.1.0",
-  "commit": "410d520f2f7298f61f8046b27d1e7ce0f338a37a",
+  "tag": "v0.1.1",
+  "commit": "6026757a0f239acae66dffa23233177b0d38a8c7",
   "platform": "win-x64",
   "archive": "cyinstall-win-x64.zip",
-  "sha256": "d7101dea81fcc572ceb12033638ec3a2367d02dc5f28fe80424b25193e2ae43d"
+  "sha256": "632306d210d023e36e6b81cf85e4d48d5c07d821b6f6d12c479eb441c2316f77",
+  "provenance": "Same CyInstaller 0.1.1 archive already distributed with CyDSize 0.2.11; source snapshot records its local build provenance."
 }

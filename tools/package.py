@@ -24,6 +24,9 @@ def source_path(variable):
 
 
 def package():
+    cache = (BUILD / 'CMakeCache.txt').read_text('utf-8')
+    code_mode = 'CYMCP_BUILD_CODE_MODE:BOOL=ON' in cache
+    tracing = 'CYMCP_ENABLE_INSIGHT:BOOL=ON' in cache
     if not EMBED.is_file() or hashlib.sha256(EMBED.read_bytes()).hexdigest() != EMBED_HASH:
         raise RuntimeError('Install the verified CPython 3.11.9 embedded archive in build/ for the legacy launcher')
     DESTINATION.parent.mkdir(parents=True, exist_ok=True)
@@ -32,10 +35,18 @@ def package():
         stage.mkdir()
         for name in ('CyDSize.exe', 'cydsize-cli.exe'):
             shutil.copy2(BUILD / 'bin/Release' / name, stage / name)
+        # Optional tracing uses one shared runtime alongside both applications.
+        insight = BUILD / 'bin/Release/CyInsightLib.dll'
+        if tracing:
+            shutil.copy2(insight, stage / insight.name)
         for name in ('Documentation', 'licenses', 'assets', 'sdk/python', 'sdk/examples'):
             shutil.copytree(ROOT / name, stage / name,
                             ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '*.egg-info', '*-logo-v*.png'))
         (stage / 'app').mkdir()
+        for enabled, notice in ((code_mode, 'QuickJS-NG-MIT.txt'), (tracing, 'CyInsightLib-MIT.txt')):
+            generated_notice = BUILD / 'bin/Release/licenses' / notice
+            if enabled:
+                shutil.copy2(generated_notice, stage / 'licenses' / notice)
         shutil.copy2(ROOT / 'app/tool.py', stage / 'app/tool.py')
         for name in ('Launch-French.cmd', 'README.md', 'README.fr.md', 'VERSION.md', 'VERSION.fr.md', 'LICENSE', 'NOTICE'):
             shutil.copy2(ROOT / name, stage / name)

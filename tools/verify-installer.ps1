@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true)][string] $CyInstall,
-    [string] $Release = "$PSScriptRoot/../dist/installer/v0.2.11"
+    [string] $Release = "$PSScriptRoot/../dist/installer/v0.2.12"
 )
 $ErrorActionPreference = 'Stop'
 & python (Join-Path $PSScriptRoot 'verify-installer.py') --cyinstall $CyInstall --release $Release

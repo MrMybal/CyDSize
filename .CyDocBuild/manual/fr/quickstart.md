@@ -7,7 +7,7 @@ parent: overview
 order: 1
 previous: overview#getting-started
 next: scanning
-sourceRevision: 2
+sourceRevision: 3
 ---
 
 Repérez les fichiers qui occupent un dossier connu, puis conservez le résultat. Ce tutoriel analyse les métadonnées et exporte un rapport. Pour la corbeille, poursuivez avec [La corbeille et la restauration](doc:recycle-bin).
@@ -18,7 +18,7 @@ Utilisez Windows x64 et une copie extraite ou installée de CyDSize. Conservez s
 
 ## Installer ou mettre à jour {#installation}
 
-Téléchargez le [setup hors ligne ou le portable géré complet](doc:updates#download). Lancez `CyDSize.exe` ; `Launch-French.cmd` choisit le français. Conservez tout le dossier et son `data/`. Les deux éditions utilisent leur propre moteur CyInstaller. Le [guide des mises à jour](doc:updates) explique les téléchargements privés, la vérification, le déplacement d’un portable et la migration d’une ancienne copie.
+Téléchargez le [setup hors ligne ou le portable géré complet](doc:updates#download). Lancez `CyDSize.exe` ; `Launch-French.cmd` choisit le français. Conservez tout le dossier et son `data/`. Les deux éditions utilisent leur propre moteur CyInstaller. Le [guide des mises à jour](doc:updates) explique les téléchargements, la vérification, le déplacement d’un portable et la migration d’une ancienne copie.
 
 ## Analyser et examiner {#first-scan}
 

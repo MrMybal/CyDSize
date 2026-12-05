@@ -435,7 +435,7 @@ void Application::sidebar() {
     if (cyui::sidebarItem(cyui::icon::code, trLabel("MCP / SDK").c_str(), page_ == 5)) set_page(5);
     if (cyui::sidebarItem(cyui::icon::document, trLabel("Ask AI").c_str(), page_ == 7)) enter_assistant();
     if (cyui::sidebarItem(cyui::icon::help, trLabel("Documentation").c_str(), false)) help();
-    cyui::space(8); ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("v0.2.11  /  %s", translated("Portable / local"));
+    cyui::space(8); ImGui::SetCursorPosX(cyui::dp(20)); cyui::textFaint("v0.2.12  /  %s", translated("Portable / local"));
 }
 void Application::toolbar() {
     cyui::ScopedVar padding(ImGuiStyleVar_WindowPadding, cyui::dp(8, 7));
@@ -923,7 +923,7 @@ void Application::options() {
     }
     updates_.draw();
     if(cyui::beginSection(translated("Licenses"))){
-        ImGui::TextUnformatted("CyDSize 0.2.11 - GPL-3.0-only\nCopyright (C) 2026 CyDSize contributors");
+        ImGui::TextUnformatted("CyDSize 0.2.12 - GPL-3.0-only\nCopyright (C) 2026 CyDSize contributors");
         ImGui::PushTextWrapPos(0);cyui::textDim("%s",translated("You may redistribute and modify CyDSize under GPLv3. This software comes with no warranty."));ImGui::PopTextWrapPos();
         if(cyui::button(trLabel("Open application license").c_str()))ShellExecuteW(window_,L"open",(platform::executable_directory()/L"licenses"/L"CyDSize-GPL-3.0.txt").c_str(),nullptr,nullptr,SW_SHOWNORMAL);
         cyui::space(8);

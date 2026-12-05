@@ -1,8 +1,10 @@
+CyMCPSDK 0.8.0: on-demand API categories, native paginated result grep, optional embedded Code Mode and documentation index. See the [configuration and examples](sdk/examples/CyMCPSDK-0.8.md).
+
 <table width="100%">
   <tr>
     <td width="300" align="left" valign="top">
       <a href="Documentation/Documentation.html#/en/overview">Offline manual (HTML)</a><br>
-      <a href="https://github.com/MrMybal/CyDSize">Private repository</a><br>
+      <a href="https://github.com/MrMybal/CyDSize">Source repository</a><br>
       <a href="VERSION.md">Version notes</a><br><br>
       <sub>README</sub><br>
       <a href="README.md">English</a> · <a href="README.fr.md">Français</a>
@@ -12,9 +14,9 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Application license</sub><br><a href="LICENSE"><strong>GPLv3</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.2.11</strong></a><br><strong>IN DEVELOPMENT</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.2.12</strong></a><br><strong>IN DEVELOPMENT</strong></p>
       <p><sub>Windows x64 · C++17</sub></p>
-      <p><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.11/CyDSize-0.2.11-win-x64-setup.exe">Offline setup</a><br><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.11/CyDSize-0.2.11-win-x64-portable.zip">Complete portable</a></p>
+      <p><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-setup.exe">Offline setup</a><br><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-portable.zip">Complete portable</a></p>
     </td>
   </tr>
 </table>
@@ -23,7 +25,7 @@
 
 A native Windows disk space analyzer for finding the files and folders taking up space. Browse results while a scan runs, then queue unwanted items for the Windows Recycle Bin and restore them from history when needed.
 
-> **IN DEVELOPMENT · 0.2.11**
+> **IN DEVELOPMENT · 0.2.12**
 >
 > Development build for testing and feedback. Read the [version notes and documented limitations](VERSION.md) before using it.
 
@@ -86,11 +88,11 @@ The interface uses CyUI. English is the first-launch default; French is availabl
 
 The implemented application targets **Windows x64** and requires **administrator rights**. Windows requests elevation at startup; declining it prevents the graphical application from starting. The CLI/MCP inherit their host process's permissions.
 
-Download the [Windows x64 offline setup](https://github.com/MrMybal/CyDSize/releases/download/v0.2.11/CyDSize-0.2.11-win-x64-setup.exe) or [complete autonomous portable](https://github.com/MrMybal/CyDSize/releases/download/v0.2.11/CyDSize-0.2.11-win-x64-portable.zip). The setup installs for the current user, proposes `%LOCALAPPDATA%\Programs\CyDSize`, lets you choose another writable folder, and adds a **CyDSize** Start menu shortcut. This packaging correction keeps version 0.2.11 and existing installation paths; use the documented uninstall/reinstall procedure to relocate an installed copy. Extract the complete portable into its own folder; keep `_cyinstall/` and `CyInstallerUpdate.exe` with it. Both editions use **Options → Updates → Check for updates**, their own CyInstaller engine, normal shutdown and relaunch.
+Download the [Windows x64 offline setup](https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-setup.exe) or [complete autonomous portable](https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-portable.zip). The setup installs for the current user, proposes `%LOCALAPPDATA%\Programs\CyDSize`, lets you choose another writable folder, and adds a **CyDSize** Start menu shortcut. Version 0.2.12 enables embedded Code Mode and the on-demand documentation index by default, preserving existing installation paths; use the documented uninstall/reinstall procedure to relocate an installed copy. Extract the complete portable into its own folder; keep `_cyinstall/` and `CyInstallerUpdate.exe` with it. Both editions use **Options → Updates → Check for updates**, their own CyInstaller engine, normal shutdown and relaunch.
 
 Open `CyDSize.exe` or `Launch-French.cmd`. Preferences, recycling history and assistant data remain in `data/`; managed updates and rollback preserve it. Close CyDSize before moving the entire portable folder. To migrate an older unmanaged portable, extract the new complete archive separately and transfer only `data/`. Both editions retain Python for existing scripts. See [installation, updates and migration](Documentation/Documentation.html#/en/updates).
 
-This release explicitly uses **GitHub verification mode**: the configured repository, HTTPS and SHA-256, without a cryptographic publisher signature or signing key. The repository remains private: downloads require GitHub access, and automatic online update checks/downloads are unavailable until assets are readable without authentication. No GitHub token is embedded. Earlier local Ed25519 installations cannot downgrade through an ordinary update; use the [documented migration](Documentation/Documentation.html#/en/updates/migration).
+This release explicitly uses **GitHub verification mode**: the configured repository, HTTPS and SHA-256, without a cryptographic publisher signature or signing key. The public distribution repository provides downloads and update metadata without GitHub authentication. No GitHub token is embedded. Earlier local Ed25519 installations cannot downgrade through an ordinary update; use the [documented migration](Documentation/Documentation.html#/en/updates/migration).
 
 For help, open [Documentation/Documentation.html](Documentation/Documentation.html#/en/overview) from the local checkout/build, together with its complete `DocData/` folder, or press F1 in the application. The CyDoc 0.2.0 reader provides a topic tree, section search (**Ctrl+K**), a guided reading path and English/French switching on the same topic. Screenshots, diagrams and the integration graph open within the reader and work offline. GitHub's source viewer does not execute the HTML manual.
 
@@ -99,7 +101,7 @@ For help, open [Documentation/Documentation.html](Documentation/Documentation.ht
 <details>
 <summary>Build the application and optional automation runtime</summary>
 
-Build requirements include Windows x64, Git, Visual Studio 2022 C++ tools with CMake support, Python 3.11+, and libcurl development files with TLS support. For the portable build, use static x64 libcurl with Schannel and `CURL_STATIC_CRT=ON`. Set `CURL_ROOT` to its installation directory if CMake cannot find it. Node.js 22+ is needed only to regenerate the manual. Access to the private source repository is required.
+Build requirements include Windows x64, Git, Visual Studio 2022 C++ tools with CMake support, Python 3.11+, and libcurl development files with TLS support. For the portable build, use static x64 libcurl with Schannel and `CURL_STATIC_CRT=ON`. Set `CURL_ROOT` to its installation directory if CMake cannot find it. Node.js 22+ is needed only to regenerate the manual. Source code is available in the linked repository.
 
 ```powershell
 git clone https://github.com/MrMybal/CyDSize.git
@@ -109,7 +111,7 @@ python tools/build.py
 .\build\native\bin\Release\CyDSize.exe
 ```
 
-`bootstrap.py` fetches the exact revisions in `dependencies.lock.json`. CyUI 1.3.0 is pinned to `1e9ed1f` and built from `external/CyUI-Chat` with its bundled Dear ImGui sources. If your CMake cache points to an older CyUI checkout, reconfigure with `-DCYDSIZE_CYUI_SOURCE_DIR=external/CyUI-Chat` from the repository root. CyMCPSDK 0.7.5 is pinned to `35d2d4f`. To use a separate checkout at that revision, set the `CYDSIZE_MCP_SOURCE_DIR` CMake cache variable to its source directory. The native build also uses nlohmann/json, Direct3D 11 and Windows Shell APIs. The generated manual is included and staged beside the executable. Regenerate it with the following command.
+`bootstrap.py` fetches the exact revisions in `dependencies.lock.json`. CyUI 1.3.0 is pinned to `1e9ed1f` and built from `external/CyUI-Chat` with its bundled Dear ImGui sources. If your CMake cache points to an older CyUI checkout, reconfigure with `-DCYDSIZE_CYUI_SOURCE_DIR=external/CyUI-Chat` from the repository root. CyMCPSDK 0.8.0 is pinned to `721df76`. To use a separate checkout at that revision, set the `CYDSIZE_MCP_SOURCE_DIR` CMake cache variable to its source directory. The native build also uses nlohmann/json, Direct3D 11 and Windows Shell APIs. The generated manual is included and staged beside the executable. Regenerate it with the following command.
 
 ```powershell
 .\tools\build-docs.ps1
@@ -156,5 +158,5 @@ This table is an index. Preserve the [full third-party notices](licenses/THIRD_P
 ## References and links
 
 - [English manual](Documentation/Documentation.html#/en/overview) · [Manuel français](Documentation/Documentation.html#/fr/overview).
-- [Private source repository](https://github.com/MrMybal/CyDSize) · [Issue tracker](https://github.com/MrMybal/CyDSize/issues).
+- [Source repository](https://github.com/MrMybal/CyDSize) · [Issue tracker](https://github.com/MrMybal/CyDSize/issues).
 - [Version notes](VERSION.md) · [CyUI](https://github.com/MrMybal/CyUI) · [CyDoc](https://github.com/MrMybal/CyDoc) · [CyMCPSDK](https://github.com/MrMybal/CyMCPSDK).

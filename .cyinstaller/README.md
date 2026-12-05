@@ -2,7 +2,7 @@
 
 The permanent application ID is `mrmybal.cydsize`. Keep it and the existing `data/` layout. Installed configuration is `data/preferences.json`; portable configuration/data both belong to `data/`, with cache/log subdirectories. Runtime update calls must use the engine in the current copy's `_cyinstall/`, never a global installation found by ID.
 
-The manifest explicitly sets `signing.mode` to `github`. This uses the configured GitHub repository, HTTPS and SHA-256. It does not create a cryptographic publisher signature. Do not generate a key, pass `--key`, or add an Actions signing workflow. `engine.lock.json` pins the official Windows x64 engine archive and matching source commit.
+The manifest explicitly sets `signing.mode` to `github`. This uses the configured GitHub repository, HTTPS and SHA-256. It does not create a cryptographic publisher signature. Do not generate a key, pass `--key`, or add an Actions signing workflow. `engine.lock.json` pins the verified Windows x64 engine archive already distributed with the previous application release and its source provenance.
 
 ## Local release
 
@@ -27,7 +27,7 @@ For a packaging-only correction, reuse the validated `dist/CyDSize` application 
 
 Changing defaults does not relocate existing installations. Never rename installed folders or rewrite receipts/registry paths. Use registered uninstall with an external data backup and reinstall into an empty chosen folder. If retained data occupies that folder, preserve it outside the program target first. Do not add a suffix to bypass occupied-folder validation. Portable folder moves use the complete portable layout.
 
-The runtime has no GitHub authentication. While `MrMybal/CyDSize` is private, manually authorized downloads work but online update searches/downloads cannot work. Preserve repository visibility and never embed a GitHub token. Inspect workflow triggers/state before commits/tags/publication and use `[skip ci]`; build and scan locally.
+The runtime has no GitHub authentication. `MrMybal/CyDSize` is public and its release assets support anonymous downloads. Preserve repository visibility and never embed a GitHub token. If assets become private, online updates cannot fetch them. Inspect workflow triggers/state before commits/tags/publication and use `[skip ci]`; build and scan locally.
 
 ## Trust migration
 

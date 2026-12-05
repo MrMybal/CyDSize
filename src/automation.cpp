@@ -1,11 +1,17 @@
 #include "automation.hpp"
+#include "agent_guide.hpp"
 #include <cymcp/performance.hpp>
+#include <cymcp/insight.hpp>
+#ifdef CYMCP_HAS_CODE_MODE
+#include <cymcp/code_mode.hpp>
+#endif
 #include <windows.h>
 #include <algorithm>
 #include <array>
 #include <fstream>
 #include <limits>
 #include <set>
+#include <map>
 
 namespace cydsize {
 using cymcp::CallContext;
@@ -19,6 +25,118 @@ constexpr std::uint64_t bytes_per_node = 300;
 constexpr std::size_t report_chunk = 32 * 1024;
 constexpr std::size_t max_report_bytes = 4ULL * 1024 * 1024 * 1024;
 constexpr std::size_t spool_bytes = 1024ULL * 1024 * 1024;
+
+std::string categorized_name(const std::string& name) {
+    static const std::map<std::string, std::string> names{
+        {"list_drives", "volumes.list"}, {"op_list_drives", "volumes.list_job"},
+        {"scan_directory", "scans.run"}, {"op_scan_directory", "scans.start"},
+        {"cy_get_job", "jobs.get"}, {"cy_cancel_job", "jobs.cancel"},
+        {"cy_export_job", "jobs.export"}, {"cy_finish_task", "jobs.finish"},
+        {"read_report", "reports.read"}, {"open_report_resource", "reports.open"},
+        {"read_report_resource", "reports.read_resource"}, {"search_help", "documentation.search_help"}};
+    if (const auto it = names.find(name); it != names.end()) return it->second;
+    if (name.rfind("desktop_", 0) == 0) return "desktop." + name.substr(8);
+    return {};
+}
+
+void add_alias(cymcp::Registry& registry, cymcp::Operation operation) {
+    const auto alias = categorized_name(operation.name);
+    if (alias.empty()) return;
+    const auto original = operation.name;
+    operation.name = alias;
+    // Re-enter the original registry: aliases cannot bypass its policy or validation.
+    operation.handler = [&registry, original](const Json& args, const CallContext& ctx) {
+        return registry.invoke(original, args, ctx);
+    };
+    registry.add(std::move(operation));
+}
+
+void configure_documentation(const fs::path& index, cymcp::ToolGatewayOptions& gateway,
+                             cymcp::ResourceRegistry& resources) {
+    CYMCP_INSIGHT_SCOPE("CyDSize/Documentation/Configure");
+    if (index.empty()) return;
+    std::ifstream input(index, std::ios::binary);
+    if (!input) throw Error("FileError", "Cannot open documentation index");
+    std::string text(1024 * 1024 + 1, '\0');
+    input.read(text.data(), static_cast<std::streamsize>(text.size()));
+    text.resize(static_cast<std::size_t>(input.gcount()));
+    const auto config = cymcp::parse_json(text, 1024 * 1024);
+    const auto& entries = config.at("entries");
+    if (!entries.is_array() || entries.size() > 1024)
+        throw Error("InvalidParameters", "Documentation entries must be an array of at most 1024 links");
+    for (const auto& entry : entries) {
+        cymcp::DocumentationLink link;
+        link.id = entry.at("id").get<std::string>();
+        link.title = entry.at("title").get<std::string>();
+        link.uri = entry.at("uri").get<std::string>();
+        link.kind = entry.value("kind", "app");
+        link.format = entry.value("format", "link");
+        link.mime_type = entry.value("mime_type", "text/plain");
+        link.description = entry.value("description", "");
+        link.language = entry.value("language", "");
+        link.version = entry.value("version", "");
+        if (entry.contains("path")) {
+            // Only explicit host configuration grants file access. Inspect metadata here,
+            // defer all content reads until resources/read or grep requests them.
+            const auto path = fs::absolute(index.parent_path() / from_utf8(entry.at("path").get<std::string>()));
+            const auto size = fs::file_size(path);
+            const auto modified = fs::last_write_time(path);
+            if (size > 32 * 1024 * 1024) throw Error("QuotaExceeded", "Documentation resource exceeds 32 MiB");
+            resources.add({link.uri, link.title, link.description, link.mime_type,
+                static_cast<std::size_t>(size), false, {},
+                [path, size, modified](std::size_t offset, std::size_t length, const CallContext& ctx) {
+                    CYMCP_INSIGHT_SCOPE("CyDSize/Documentation/Read");
+                    ctx.cancellation.check();
+                    if (fs::file_size(path) != size || fs::last_write_time(path) != modified)
+                        throw Error("ResourceChanged", "Documentation changed; restart the host to register a new snapshot");
+                    std::ifstream file(path, std::ios::binary);
+                    if (!file) throw Error("FileError", "Cannot read documentation resource");
+                    file.seekg(static_cast<std::streamoff>(offset));
+                    std::string bytes(length, '\0');
+                    file.read(bytes.data(), static_cast<std::streamsize>(length));
+                    bytes.resize(static_cast<std::size_t>(file.gcount()));
+                    ctx.cancellation.check();
+                    return bytes;
+                }});
+        }
+        gateway.documentation.push_back(std::move(link));
+    }
+}
+
+std::string file_uri(const fs::path& path) {
+    auto text = utf8(fs::absolute(path));
+    std::replace(text.begin(), text.end(), '\\', '/');
+    std::string uri = "file:///";
+    constexpr char hex[] = "0123456789ABCDEF";
+    for (const unsigned char c : text) {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            (c >= '0' && c <= '9') || c == '/' || c == ':' || c == '.' || c == '-' || c == '_' || c == '~')
+            uri += static_cast<char>(c);
+        else { uri += '%'; uri += hex[c >> 4]; uri += hex[c & 15]; }
+    }
+    return uri;
+}
+
+void bundled_documentation(cymcp::ToolGatewayOptions& gateway, cymcp::ResourceRegistry& resources) {
+    // The small guide is compiled into the binary. The full manual is a lazy link:
+    // no document or filesystem access is needed to construct or search this index.
+    resources.add({"cydsize://documentation/ai", "CyDSize agent guide",
+        "On-demand APIs, result grep, embedded JavaScript and host permissions", "text/markdown",
+        agent_guide.size(), false, {}, [](std::size_t offset, std::size_t length, const CallContext& context) {
+            context.cancellation.check();
+            return std::string(agent_guide.substr(offset, length));
+        }});
+    cymcp::DocumentationLink ai;
+    ai.id = "ai-guide"; ai.title = "CyDSize agent guide";
+    ai.uri = "cydsize://documentation/ai"; ai.kind = "ai"; ai.format = "markdown";
+    ai.mime_type = "text/markdown"; ai.language = "en"; ai.version = CYDSIZE_VERSION;
+    cymcp::DocumentationLink manual;
+    manual.id = "app-manual"; manual.title = "CyDSize complete manual / Manuel complet";
+    manual.uri = file_uri(executable_directory() / "Documentation" / "Documentation.html") + "#/en/automation";
+    manual.format = "cydoc"; manual.mime_type = "text/html"; manual.version = CYDSIZE_VERSION;
+    manual.description = "Offline manual in this application copy. French route: #/fr/automation.";
+    gateway.documentation = {std::move(ai), std::move(manual)};
+}
 
 struct Handle {
     HANDLE value = INVALID_HANDLE_VALUE;
@@ -177,15 +295,35 @@ fs::path executable_directory() {
     return fs::path(path).parent_path();
 }
 
+AutomationOptions automation_environment_options() {
+    AutomationOptions options;
+    // Compiled capability selects the default; explicit 0/1 overrides it.
+    wchar_t enabled[8]{};
+    if (GetEnvironmentVariableW(L"CYDSIZE_CODE_MODE", enabled, 8))
+        options.code_mode = std::wstring_view(enabled) == L"1";
+    if (GetEnvironmentVariableW(L"CYDSIZE_DOCUMENTATION", enabled, 8))
+        options.documentation = std::wstring_view(enabled) != L"0";
+    std::wstring path(32768, L'\0');
+    const auto size = GetEnvironmentVariableW(L"CYDSIZE_DOCUMENTATION_INDEX", path.data(), static_cast<DWORD>(path.size()));
+    if (size >= path.size()) throw Error("InvalidParameters", "Documentation index path is too long");
+    if (size) { path.resize(size); options.documentation_index = path; }
+    return options;
+}
+
 struct Automation::Impl {
     AutomationOptions options;
     fs::path jobs;
     std::shared_ptr<cymcp::Registry> registry;
     std::shared_ptr<cymcp::Registry> unrestricted_registry;
     std::shared_ptr<const cymcp::Registry> tools;
+    std::shared_ptr<const cymcp::Registry> unrestricted_tools;
     std::shared_ptr<cymcp::ResourceRegistry> resources;
     std::shared_ptr<cymcp::PerformanceMonitor> performance;
     std::unique_ptr<cymcp::ToolGateway> gateway;
+    std::unique_ptr<cymcp::ToolGateway> unrestricted_gateway;
+#ifdef CYMCP_HAS_CODE_MODE
+    std::unique_ptr<cymcp::CodeModeGateway> code_gateway, unrestricted_code_gateway;
+#endif
     mutable std::mutex permissions;
     std::mutex owned_jobs_mutex;
     std::set<std::string> owned_jobs;
@@ -193,6 +331,10 @@ struct Automation::Impl {
     cymcp::Executor executor{1, 16};
 
     explicit Impl(AutomationOptions input) : options(std::move(input)) {
+        CYMCP_INSIGHT_SCOPE("CyDSize/Automation/Initialize");
+#ifndef CYMCP_HAS_CODE_MODE
+        if (options.code_mode) throw Error("Unsupported", "Rebuild with CYMCP_BUILD_CODE_MODE=ON to enable Code Mode");
+#endif
         if (options.directory.empty()) options.directory = executable_directory() / "data" / "automation";
         options.directory = fs::absolute(options.directory).lexically_normal();
         ensure_plain(options.directory);
@@ -244,12 +386,40 @@ struct Automation::Impl {
             unrestricted_registry->set_performance_monitor(performance);
             register_operations(*unrestricted_registry, true);
         }
-        if (options.compact) {
-            gateway = std::make_unique<cymcp::ToolGateway>(registry, cymcp::ToolGatewayOptions{}, resources);
-            tools = gateway->tools();
-        } else {
-            tools = registry;
+        cymcp::ToolGatewayOptions discovery;
+        if (options.documentation) {
+            if (options.documentation_index.empty()) bundled_documentation(discovery, *resources);
+            else configure_documentation(options.documentation_index, discovery, *resources);
         }
+        auto expose = [&](auto target, auto& native_gateway,
+#ifdef CYMCP_HAS_CODE_MODE
+                          auto& code,
+#endif
+                          auto& exposed) {
+#ifdef CYMCP_HAS_CODE_MODE
+            if (options.code_mode) {
+                cymcp::CodeModeOptions settings;
+                settings.gateway = discovery;
+                code = std::make_unique<cymcp::CodeModeGateway>(target, settings, resources);
+                exposed = code->tools();
+                return;
+            }
+#endif
+            if (options.compact || !discovery.documentation.empty()) {
+                native_gateway = std::make_unique<cymcp::ToolGateway>(target, discovery, resources);
+                exposed = native_gateway->tools();
+            } else exposed = target;
+        };
+        expose(registry, gateway,
+#ifdef CYMCP_HAS_CODE_MODE
+               code_gateway,
+#endif
+               tools);
+        if (unrestricted_registry) expose(unrestricted_registry, unrestricted_gateway,
+#ifdef CYMCP_HAS_CODE_MODE
+                                         unrestricted_code_gateway,
+#endif
+                                         unrestricted_tools);
     }
 
     ~Impl() { lifetime.cancel(); }
@@ -491,17 +661,21 @@ struct Automation::Impl {
     }
 
     void register_operations(cymcp::Registry& target, bool unrestricted) {
+        auto add = [&](cymcp::Operation operation) {
+            target.add(operation);
+            add_alias(target, std::move(operation));
+        };
         const auto id_input = object_schema({{"jobId", string(36)}}, {"jobId"});
         const auto format = Json{{"type", "string"}, {"enum", {"json", "csv"}}};
         const auto report_fields = Json{{"jobId", string(36)}, {"format", format}};
         auto chunk_fields = report_fields;
         chunk_fields["offset"] = integer(0, max_report_bytes);
         const auto drive_schema = object_schema({{"drives", {{"type", "array"}, {"items", {{"type", "object"}}}}}}, {"drives"});
-        target.add({"list_drives", "List Windows volumes, filesystem and free and total bytes.",
+        add({"list_drives", "List Windows volumes, filesystem and free and total bytes.",
             object_schema(), drive_schema, true, [](const Json&, const CallContext&) {
                 return Json{{"drives", Automation::list_drives()}};
             }});
-        target.add({"op_list_drives", "Compatibility name for listing Windows volumes.",
+        add({"op_list_drives", "Compatibility name for listing Windows volumes.",
             object_schema({{"parameters", object_schema()}}), job_schema(), true,
             [this](const Json&, const CallContext&) {
                 const Json output = {{"drives", Automation::list_drives()}};
@@ -514,16 +688,16 @@ struct Automation::Impl {
                 write_state(directory / "job.json", job);
                 return job;
             }});
-        target.add({"scan_directory", "Scan one directory's metadata and retain JSON/CSV reports. Waits for completion and returns a job ID.",
+        add({"scan_directory", "Scan one directory's metadata and retain JSON/CSV reports. Waits for completion and returns a job ID.",
             scan_schema(), job_schema(), false, [this, unrestricted](const Json& args, const CallContext& ctx) { return submit(args, false, ctx, unrestricted); }});
-        target.add({"op_scan_directory", "Start a native metadata scan in the background. Poll cy_get_job; cancel with cy_cancel_job.",
+        add({"op_scan_directory", "Start a native metadata scan in the background. Poll cy_get_job; cancel with cy_cancel_job.",
             object_schema({{"parameters", scan_schema()}}, {"parameters"}), job_schema(), false,
             [this, unrestricted](const Json& args, const CallContext& ctx) { return submit(args.at("parameters"), true, ctx, unrestricted); }});
-        target.add({"cy_get_job", "Get live progress or the persisted result of a scan by ID. Completed reports survive restarts.",
+        add({"cy_get_job", "Get live progress or the persisted result of a scan by ID. Completed reports survive restarts.",
             id_input, job_schema(), true, [this](const Json& args, const CallContext&) {
                 return get_job(args.at("jobId").get<std::string>());
             }});
-        target.add({"cy_cancel_job", "Request cancellation of a queued or running scan job by ID.",
+        add({"cy_cancel_job", "Request cancellation of a queued or running scan job by ID.",
             id_input, object_schema({{"jobId", string(36)}, {"cancelRequested", {{"type", "boolean"}}}},
                                      {"jobId", "cancelRequested"}), false,
             [this](const Json& args, const CallContext&) {
@@ -533,13 +707,13 @@ struct Automation::Impl {
                 if (!signal) throw Error("FileError", "Cannot signal cancellation");
                 return Json{{"jobId", id}, {"cancelRequested", true}};
             }});
-        target.add({"read_report", "Read a bounded UTF-8 chunk of a retained scan report. Follow nextOffset until eof.",
+        add({"read_report", "Read a bounded UTF-8 chunk of a retained scan report. Follow nextOffset until eof.",
             object_schema(chunk_fields, {"jobId"}), object_schema({{"text", {{"type", "string"}}},
                 {"offset", integer(0, max_report_bytes)}, {"nextOffset", integer(0, max_report_bytes)},
                 {"totalBytes", integer(0, max_report_bytes)}, {"eof", {{"type", "boolean"}}}},
                 {"text", "offset", "nextOffset", "totalBytes", "eof"}), true,
             [this](const Json& args, const CallContext& ctx) { return read_report(args, ctx); }});
-        target.add({"open_report_resource", "Open a private, expiring MCP resource backed by an existing report. Does not rescan.",
+        add({"open_report_resource", "Open a private, expiring MCP resource backed by an existing report. Does not rescan.",
             object_schema(report_fields, {"jobId"}), object_schema({{"resource", {{"type", "object"}}}}, {"resource"}), true,
             [this](const Json& args, const CallContext& ctx) {
                 const auto path = report_path(args);
@@ -548,13 +722,13 @@ struct Automation::Impl {
                     stream_report(path, out, read);
                 }, mime, ctx)}};
             }});
-        target.add({"read_report_resource", "Read an existing private MCP report resource or chunk URI returned by the server.",
+        add({"read_report_resource", "Read an existing private MCP report resource or chunk URI returned by the server.",
             object_schema({{"uri", string(2048)}}, {"uri"}), object_schema({}, {}, true), true,
             [this](const Json& args, const CallContext& ctx) { return resources->read(args.at("uri"), ctx); }});
-        target.add({"search_help", "Find literal text in registered CyDSize automation help.",
+        add({"search_help", "Find literal text in registered CyDSize automation help.",
             object_schema({{"text", string(4096)}}, {"text"}), object_schema({}, {}, true), true,
             [this](const Json& args, const CallContext& ctx) { return resources->grep(args.at("text"), true, {}, ctx); }});
-        target.add({"cy_export_job", "Copy both completed reports to a new absolute destination directory. Availability depends on the host profile.",
+        add({"cy_export_job", "Copy both completed reports to a new absolute destination directory. Availability depends on the host profile.",
             object_schema({{"jobId", string(36)}, {"destination", string()}}, {"jobId", "destination"}),
             object_schema({{"file", string()}, {"csv", string()}}, {"file", "csv"}), false,
             [this](const Json& args, const CallContext& ctx) {
@@ -587,7 +761,7 @@ struct Automation::Impl {
                 }
                 return Json{{"file", utf8(destination / "report.json")}, {"csv", utf8(destination / "report.csv")}};
             }});
-        target.add({"cy_finish_task", "Remove reports of completed jobs. Without an ID, use jobs submitted by this server process.",
+        add({"cy_finish_task", "Remove reports of completed jobs. Without an ID, use jobs submitted by this server process.",
             object_schema({{"jobId", string(36)}}), object_schema({{"finished", {{"type", "boolean"}}},
                 {"jobs", integer(0, 100'000'000)}}, {"finished", "jobs"}), false,
             [this](const Json& args, const CallContext&) { return finish_task(args); }});
@@ -600,9 +774,13 @@ std::shared_ptr<const cymcp::Registry> Automation::registry(bool unrestricted) c
     return unrestricted ? impl_->unrestricted_registry : impl_->registry;
 }
 void Automation::add_operation(cymcp::Operation operation, bool unrestricted) {
-    (unrestricted ? impl_->unrestricted_registry : impl_->registry)->add(std::move(operation));
+    auto& target = *(unrestricted ? impl_->unrestricted_registry : impl_->registry);
+    target.add(operation);
+    add_alias(target, std::move(operation));
 }
-std::shared_ptr<const cymcp::Registry> Automation::tools() const { return impl_->tools; }
+std::shared_ptr<const cymcp::Registry> Automation::tools(bool unrestricted) const {
+    return unrestricted ? impl_->unrestricted_tools : impl_->tools;
+}
 cymcp::McpServerOptions Automation::server_options() const {
     cymcp::McpServerOptions options;
     options.cache_ttl = impl_->options.discovery_ttl;

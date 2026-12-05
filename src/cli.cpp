@@ -1,5 +1,6 @@
 #include <cydsize/scanner.hpp>
 #include "automation.hpp"
+#include "insight_session.hpp"
 #include <windows.h>
 #include <iostream>
 #include <fstream>
@@ -14,7 +15,7 @@ using cymcp::Json;
 
 void help() {
     std::cout <<
-        "CyDSize 0.2.11 / CyMCPSDK " << cymcp::version << "\n"
+        "CyDSize 0.2.12 / CyMCPSDK " << cymcp::version << "\n"
         "  cydsize-cli drives\n"
         "  cydsize-cli scan PATH [--json FILE] [--csv FILE] [--threads auto|1..8]\n"
         "                       [--limit 100] [--max-nodes 80000000] [--progress] [--compatible-reader]\n"
@@ -22,6 +23,8 @@ void help() {
         "  cydsize-cli [OPTIONS] invoke NAME [--params JSON | --params-file FILE] [--timeout SECONDS]\n"
         "  cydsize-cli [OPTIONS] mcp | stdio | serve [--port PORT]\n"
         "  OPTIONS: --data-dir DIR --read-only --allow-export --spool --compact\n"
+        "           --direct-tools --code-mode --no-code-mode --documentation-index FILE\n"
+        "           --no-documentation (defaults: embedded Code Mode and lazy documentation index)\n"
         "           --metrics FILE --cache-ttl SECONDS --report-ttl SECONDS\n"
         "  MCP uses stdio. Serve binds only to loopback and requires CYMCP_TOKEN (32+ characters).\n";
 }
@@ -44,7 +47,7 @@ std::string environment(const wchar_t* name) {
 int run_automation(int argc, wchar_t** argv) {
     using namespace cydsize;
     using cymcp::Error;
-    AutomationOptions options;
+    auto options = automation_environment_options();
     std::string connect;
     int index = 1;
     auto next = [&]() -> std::wstring {
@@ -57,6 +60,11 @@ int run_automation(int argc, wchar_t** argv) {
         else if (flag == L"--allow-export") options.allow_export = true;
         else if (flag == L"--spool") options.disk_spool = true;
         else if (flag == L"--compact") options.compact = true;
+        else if (flag == L"--direct-tools") options.compact = false;
+        else if (flag == L"--code-mode") options.code_mode = true;
+        else if (flag == L"--no-code-mode") options.code_mode = false;
+        else if (flag == L"--no-documentation") options.documentation = false;
+        else if (flag == L"--documentation-index") options.documentation_index = next();
         else if (flag == L"--data-dir") options.directory = next();
         else if (flag == L"--metrics") options.performance_log = next();
         else if (flag == L"--cache-ttl") {
@@ -74,7 +82,8 @@ int run_automation(int argc, wchar_t** argv) {
     const auto command = utf8(next());
     if (index < argc && std::wstring_view(argv[index]) == L"--help") { help(); return 0; }
     const auto token = environment(L"CYMCP_TOKEN");
-    if (!connect.empty() && (options.read_only || options.allow_export || options.compact ||
+    if (!connect.empty() && (options.read_only || options.allow_export || !options.compact || !options.documentation ||
+            !options.documentation_index.empty() ||
             !options.directory.empty() || options.disk_spool || !options.performance_log.empty()))
         throw Error("InvalidArguments", "Configure permissions and storage on the server when using --connect");
     std::unique_ptr<Automation> local;
@@ -87,7 +96,17 @@ int run_automation(int argc, wchar_t** argv) {
         }
     });
     auto call = [&](Json request) -> Json {
-        if (local) return cymcp::dispatch_app(*local->registry(), request, context);
+        if (local) {
+            // /v1 and CLI retain their historical catalogue; gateway operations are
+            // also invocable for discovery, grep and Code Mode in a JSONL session.
+            if (request.value("method", "") == "invoke" && request.value("name", "").rfind("cy_", 0) == 0) {
+                const auto name = request.at("name").get<std::string>();
+                if (name == "cy_tools_search" || name == "cy_tools_describe" || name == "cy_tools_call" ||
+                    name == "cy_resources_read" || name == "cy_resources_grep" || name == "cy_tools_execute")
+                    return local->tools()->invoke(name, request.value("arguments", Json::object()), context);
+            }
+            return cymcp::dispatch_app(*local->registry(), request, context);
+        }
         const auto url = cymcp::parse_url(connect);
         if (url.scheme != "http" || !url.loopback)
             throw Error("AccessDenied", "Use a loopback HTTP URL");
@@ -244,6 +263,9 @@ bool same_export(const std::filesystem::path& first, const std::filesystem::path
 }
 }
 int wmain(int argc, wchar_t** argv) {
+    cydsize::InsightSession insight;
+    CYMCP_INSIGHT_THREAD_NAME("CyDSize/CLI");
+    CYMCP_INSIGHT_SCOPE("CyDSize/CLI/Run");
     using namespace cydsize;
     try {
         SetConsoleCtrlHandler(control, TRUE);

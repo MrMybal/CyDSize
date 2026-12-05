@@ -7,18 +7,18 @@ parent: overview
 order: 1.5
 previous: quickstart#installation
 next: quickstart#first-scan
-sourceRevision: 3
+sourceRevision: 4
 ---
 
 ## Choisir une distribution Windows x64 {#download}
 
-Téléchargez depuis la [release CyDSize 0.2.11](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.11). Cette version de développement prend en charge Windows x64 ; elle ne fournit pas de build Linux. Le dépôt privé exige un compte GitHub autorisé pour les téléchargements manuels.
+Téléchargez depuis la [release CyDSize 0.2.12](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.12). Cette version de développement prend en charge Windows x64 ; elle ne fournit pas de build Linux. Le dépôt de distribution public propose les téléchargements sans authentification GitHub.
 
 | Fichier | Utilisation |
 | --- | --- |
-| `CyDSize-0.2.11-win-x64-setup.exe` | Installateur hors ligne complet pour l’utilisateur Windows courant. |
-| `CyDSize-0.2.11-win-x64-portable.zip` | Portable complet : extrayez toute l’archive dans son propre dossier. |
-| `*-portable-payload.zip` et `CyDSize-0.2.11-win-x64.zip` | Payloads de mise à jour CyInstaller ; utilisez le portable complet ou le setup pour commencer à utiliser l’application. |
+| `CyDSize-0.2.12-win-x64-setup.exe` | Installateur hors ligne complet pour l’utilisateur Windows courant. |
+| `CyDSize-0.2.12-win-x64-portable.zip` | Portable complet : extrayez toute l’archive dans son propre dossier. |
+| `*-portable-payload.zip` et `CyDSize-0.2.12-win-x64.zip` | Payloads de mise à jour CyInstaller ; utilisez le portable complet ou le setup pour commencer à utiliser l’application. |
 
 Le setup propose `%LOCALAPPDATA%\Programs\CyDSize` pour l’utilisateur courant et permet de choisir un autre dossier avec les droits d’écriture nécessaires. Program Files n’est pas imposé. L’application, le dossier final par défaut, le raccourci du menu Démarrer et l’entrée de désinstallation Windows portent le nom **CyDSize**. Choisissez un dossier vide pour une installation neuve ; migrez d’abord un ancien dossier occupé.
 
@@ -42,11 +42,11 @@ Ouvrez **Options → Mises à jour → Rechercher des mises à jour**. Les copie
 
 L’updater portable autonome ouvre le même parcours CyInstaller lorsque CyDSize est fermé. Une copie installée et un autre portable restent indépendants.
 
-## Comprendre la vérification et les téléchargements privés {#verification}
+## Comprendre la vérification et les téléchargements {#verification}
 
 Cette release utilise explicitement le **mode de vérification GitHub** : le dépôt configuré, HTTPS et les empreintes SHA-256 fournissent les contrôles de téléchargement et d’intégrité. Elle n’a pas de signature cryptographique de l’éditeur et ne demande aucune clé. Un payload modifié est refusé. Conservez le `SHA256SUMS.txt` de la release pour vérifier indépendamment les paquets téléchargés.
 
-Les recherches et téléchargements en ligne de CyInstaller exigent des assets accessibles sans authentification. **Ils sont indisponibles tant que ce dépôt de distribution reste privé.** Aucun jeton GitHub n’est stocké dans CyDSize. Téléchargez plutôt le setup ou le portable complet manuellement avec votre compte GitHub autorisé. Une erreur de recherche en ligne ne signifie pas « à jour ».
+Les recherches et téléchargements en ligne de CyInstaller exigent des assets accessibles sans authentification. Le dépôt de distribution est public. Aucun jeton GitHub n’est stocké dans CyDSize. En cas d’échec en ligne, téléchargez manuellement le setup ou le portable complet. Une erreur de recherche en ligne ne signifie pas « à jour ».
 
 ## Migrer une ancienne copie {#migration}
 
@@ -56,10 +56,10 @@ Les anciens builds **locaux** de l’installateur 0.2.10 utilisaient Ed25519. Au
 
 Pour migrer sans la remplacer, utilisez le nouveau portable géré dans un dossier distinct et transférez le dossier `data/` sauvegardé. Si vous préférez l’édition installée, sauvegardez `data/`, désinstallez l’ancienne installation enregistrée en conservant ses données, puis utilisez le nouveau setup dans un dossier vide et restaurez votre sauvegarde. Gardez l’ancien setup de confiance et la sauvegarde jusqu’à validation. N’effacez et ne modifiez pas un reçu pour contourner la vérification.
 
-Changer le dossier par défaut concerne uniquement les nouvelles installations. Une copie gérée existante conserve son chemin enregistré, y compris un ancien dossier personnalisé. Pour déplacer une copie installée, fermez-la, sauvegardez `data/` hors du dossier du programme, désinstallez par son entrée CyInstaller enregistrée en conservant les données, puis installez dans la destination vide choisie et restaurez la sauvegarde. Si les données conservées occupent encore la cible souhaitée, préservez-les hors de ce dossier et vérifiez que la cible est vide avant le setup. Ne renommez jamais manuellement le dossier installé et ne modifiez pas les chemins de son reçu ou du registre. Cette correction de paquetage conserve la version 0.2.11 et ne déclenche pas de mise à jour en ligne vers la même version.
+Changer le dossier par défaut concerne uniquement les nouvelles installations. Une copie gérée existante conserve son chemin enregistré, y compris un ancien dossier personnalisé. Pour déplacer une copie installée, fermez-la, sauvegardez `data/` hors du dossier du programme, désinstallez par son entrée CyInstaller enregistrée en conservant les données, puis installez dans la destination vide choisie et restaurez la sauvegarde. Si les données conservées occupent encore la cible souhaitée, préservez-les hors de ce dossier et vérifiez que la cible est vide avant le setup. Ne renommez jamais manuellement le dossier installé et ne modifiez pas les chemins de son reçu ou du registre. La version 0.2.12 met à jour les copies compatibles sur place en conservant leurs données.
 
 ## Revenir en arrière ou récupérer {#recovery}
 
 CyInstaller conserve une version précédente après une mise à jour gérée réussie. Sa fenêtre de récupération au démarrage propose un retour arrière si la nouvelle version ne peut pas être confirmée ; cette action conserve les données utilisateur. Aucune version précédente n’existe juste après une installation neuve ou une première extraction du portable.
 
-Conservez le dossier complet et les erreurs si une opération échoue. Un échec d’intégrité laisse la mise à jour inappliquée. Consultez le [dépannage](doc:troubleshooting) pour les problèmes d’application ou de données. Pour un échec de téléchargement dû au dépôt privé, utilisez la procédure manuelle ci-dessus.
+Conservez le dossier complet et les erreurs si une opération échoue. Un échec d’intégrité laisse la mise à jour inappliquée. Consultez le [dépannage](doc:troubleshooting) pour les problèmes d’application ou de données. En cas d’échec de téléchargement, utilisez la procédure manuelle ci-dessus.

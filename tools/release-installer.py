@@ -35,6 +35,7 @@ def main():
     parser.add_argument('--cyinstaller-source', type=Path, required=True, help='CyInstaller source tree for license notices')
     parser.add_argument('--previous', type=Path, help='update.json from the preceding CyInstaller release')
     parser.add_argument('--out', type=Path, help='Empty release directory. Defaults to dist/installer/v<VERSION>.')
+    parser.add_argument('--no-websetup', action='store_true', help='Omit the online bootstrap executable')
     args = parser.parse_args()
     cyinstall = args.cyinstall.resolve(strict=True)
     lock = verify_engine(cyinstall)
@@ -75,7 +76,9 @@ def main():
         shutil.copy2(args.cyinstaller_source / 'LICENSE', notices / 'LICENSE')
         command = [cyinstall, 'release', '--manifest', manifest, '--changelog', ROOT / 'CHANGELOG.md',
                    '--app-dir', payload, '--platform', 'win-x64', '--version', version,
-                   '--out', output, '--no-websetup']
+                   '--out', output]
+        if args.no_websetup:
+            command.append('--no-websetup')
         if args.previous:
             command += ['--previous', args.previous.resolve(strict=True)]
         environment = {name: value for name, value in os.environ.items()

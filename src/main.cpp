@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "insight_session.hpp"
 #include "localization.hpp"
 #include "platform.hpp"
 #include <cyui/Core.h>
@@ -106,6 +107,9 @@ LRESULT WINAPI window_proc(HWND window,UINT message,WPARAM wparam,LPARAM lparam)
 }
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show) {
+    cydsize::InsightSession insight;
+    CYMCP_INSIGHT_THREAD_NAME("CyDSize/UI");
+    CYMCP_INSIGHT_SCOPE("CyDSize/Desktop/Run");
     int count=0;wchar_t** args=CommandLineToArgvW(GetCommandLineW(),&count);
     std::filesystem::path scan_path,capture_path,history_directory,initial_folder,assistant_context;std::string language,theme,view,types,percentage_base;int page=0;
     int explorer_menu=0, desktop_mcp_port=0;

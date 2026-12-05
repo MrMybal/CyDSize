@@ -6,7 +6,7 @@ section: Intégration
 order: 7
 previous:
 next: cpp-sdk
-sourceRevision: 13
+sourceRevision: 15
 ---
 
 ## Choisir une intégration {#choose}
@@ -103,7 +103,48 @@ Pour lancer un service séparé, définissez CYMCP_TOKEN avec un jeton aléatoir
 
 Utilisez --read-only dans la CLI ou le serveur MCP pour refuser analyses, annulations, nettoyage et exports. L’accès aux dossiers exige les droits de lecture Windows. Les tâches et rapports sont enregistrés par défaut dans data/automation/jobs et restent disponibles après redémarrage. Au-delà de 256 Kio de résumé, le résultat en ligne contient les totaux et le fichier JSON intégral reste accessible. La taille maximale d’un CSV est de 4 Gio. Le plafond maxNodes s’adapte à la RAM disponible, jusqu’à 80 millions d’entrées.
 
-Placez les options globales avant la commande. --compact propose aux clients MCP la recherche et la description à la demande. Le catalogue complet et la découverte CLI restent disponibles. --cache-ttl fixe le TTL de découverte pour les clients qui le prennent en charge. Les tâches en cours se suivent avec cy_get_job, tandis que les ressources SDK exposent des instantanés des rapports terminés. --spool permet aux instantanés dépassant 1 Mio d’occuper un cache disque privé de 1 Gio au maximum, avec un TTL de 30 minutes par défaut et 32 entrées au plus. --report-ttl SECONDES règle cette durée séparément. search_help utilise la recherche littérale du SDK sur cydsize://help/automation. Une référence expirée s’ouvre à nouveau à partir du rapport conservé. --metrics FICHIER journalise les noms d’opérations, durées, volumes et statuts dans un JSONL privé. Le chat ne se connecte pas aux outils d’autres applications.
+Placez les options globales avant la commande. Le MCP et l’assistant intégré utilisent par défaut la recherche, la description et l’appel à la demande. --compact conserve ce réglage ; --direct-tools expose les schémas MCP complets si Code Mode et l’index documentaire sont désactivés. Le catalogue complet et la découverte CLI restent disponibles. --cache-ttl fixe le TTL de découverte pour les clients qui le prennent en charge. Les tâches en cours se suivent avec cy_get_job, tandis que les ressources SDK exposent des instantanés des rapports terminés. --spool permet aux instantanés dépassant 1 Mio d’occuper un cache disque privé de 1 Gio au maximum, avec un TTL de 30 minutes par défaut et 32 entrées au plus. --report-ttl SECONDES règle cette durée séparément. search_help utilise la recherche littérale du SDK sur cydsize://help/automation. Une référence expirée s’ouvre à nouveau à partir du rapport conservé. --metrics FICHIER journalise les noms d’opérations, durées, volumes et statuts dans un JSONL privé. Le chat ne se connecte pas aux outils d’autres applications.
+
+## Découvrir et filtrer les API {#discovery}
+
+Commencez par `cy_tools_search({view:"categories"})` pour obtenir les nombres de
+fonctions. Utilisez `category:"desktop"`, `"volumes"`, `"scans"`, `"jobs"`,
+`"reports"` ou `"documentation"` avec un `query` facultatif, puis chargez le
+schéma nécessaire via `cy_tools_describe({name})`. Appelez ensuite
+`cy_tools_call({name,arguments})`. Les noms `desktop.state`, `volumes.list`,
+`scans.start`, `jobs.get` et `reports.read` regroupent les API. Les noms historiques
+restent disponibles dans `general`.
+
+Ajoutez `grep:{text:"error",ignore_case:true,limit:20,context_lines:1}` à
+`cy_tools_call` pour filtrer son résultat dans le SDK. Poursuivez avec
+`cy_resources_grep`, en conservant `resource.uri`, `nextCursor` et les mêmes options.
+La commande s’exécute une fois ; aucun exécutable grep externe n’est requis.
+La recherche est littérale avec repli de casse ASCII. Les résultats conservés sont
+privés et expirent selon leur TTL.
+
+La version distribuée active Code Mode par défaut et propose `cy_tools_execute({code,input})`.
+Le corps JavaScript asynchrone peut enchaîner des API avec
+`await tools.call(name,args)` et retourner seulement les champs utiles.
+Sans Code Mode, effectuez plusieurs appels `cy_tools_call` successifs.
+L’application exécute JavaScript en interne, sans Node.js ni processus auxiliaire.
+Les actions terminées ne sont jamais rejouées automatiquement.
+
+Codex app-server et les API utilisent les outils attachés. Les adaptateurs CLI
+comme codex-exec, Claude Code et ACP exigent leur configuration MCP native prise
+en charge, vers la fenêtre ou le serveur stdio autonome. Un attachement direct
+non pris en charge ne sélectionne pas silencieusement une autre connexion.
+
+Désactivez Code Mode avec `--no-code-mode` ou `CYDSIZE_CODE_MODE=0`.
+L’index documentaire est actif par défaut, avec un guide IA embarqué et un lien
+vers le manuel résolu depuis l’exécutable. Aucun document n’est lu au démarrage.
+Remplacez cet index avec `--documentation-index FICHIER` ou
+`CYDSIZE_DOCUMENTATION_INDEX` ; désactivez-le avec `--no-documentation` ou
+`CYDSIZE_DOCUMENTATION=0`. L’exemple `sdk/examples/documentation-index.json`
+illustre les liens et ressources personnalisés. `cy_tools_search({view:"documentation"})` liste le guide IA et
+le manuel sans les télécharger. Lisez les entrées `readable:true` avec
+`cy_resources_read`. Le guide embarqué et les fichiers explicitement choisis dans la configuration
+hôte sont des ressources lisibles. Les liens acceptent les formats CyDoc,
+Markdown, HTML, PDF, OpenAPI et les étiquettes personnalisées.
 
 ## SDK Python et mise à jour {#python}
 

@@ -1,13 +1,17 @@
-# CyDSize 0.2.11
+# CyDSize 0.2.12
 
 [Français](VERSION.fr.md) · **IN DEVELOPMENT**
 
 ## Current build
 
 Windows x64 native application, C++/Python SDKs, CLI and local MCP integration.
-[Release 0.2.11](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.11) provides a Windows x64 offline setup and complete managed portable. The repository remains private; authorized manual downloads work, but runtime online updates require anonymously readable assets.
+[Release 0.2.12](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.12) provides a Windows x64 offline setup and complete managed portable. Release assets and update metadata are available from the public distribution repository.
 
 ## Changes
+
+- CyMCPSDK 0.8.0, embedded Code Mode enabled by default, API categories and native paginated result grep.
+- Built-in on-demand documentation index with an explicitly readable embedded AI guide and a manual link resolved for each application copy.
+- Configurable opt-outs, optional shared CyInsight traces, preserved policies/schemas/cancellation and locally built release artifacts.
 
 - First published setup and autonomous portable with CyInstaller 0.1.0, explicit GitHub verification (HTTPS/SHA-256, no publisher signature), per-copy engines, preserved data, startup confirmation and rollback.
 - Earlier local signed installations require a separate fresh-copy migration; their trust policy cannot downgrade through an ordinary update.
@@ -20,7 +24,7 @@ Windows x64 native application, C++/Python SDKs, CLI and local MCP integration.
 - Remembered percentage basis: filtered contents (default), whole folder or entire scan, with an explicit denominator.
 - Windows Properties in item context menus and on Alt+Enter.
 - CyDSize integrates native provider discovery, streaming chat and shared automation through CyMCPSDK.
-- CyMCPSDK 0.7.5 (`35d2d4f`) announces the open window for local discovery. Compatible CyMCPHub builds can also identify token-protected instances.
+- CyMCPSDK 0.8.0 (`721df76`) announces the open window for local discovery. Compatible CyMCPHub builds can also identify token-protected instances.
 - Local controlled is the default MCP profile when preferences have no saved choice. It accepts address-only connections and uses CyDSize permissions and confirmation prompts. Existing profile choices are kept.
 - CyInstaller provides an offline Windows x64 setup and manages GitHub-verified updates for installed and portable copies while preserving the application data directory.
 - The chat and connected MCP or CLI clients can control the active scan, navigation, settings and Recycle Bin. The integrated chat and controlled MCP profiles use CyDSize confirmation prompts.

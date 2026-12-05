@@ -1,8 +1,10 @@
+CyMCPSDK 0.8.0 : catégories d’API à la demande, grep natif paginé, Code Mode embarqué et index documentaire facultatifs. Voir la [configuration et les exemples](sdk/examples/CyMCPSDK-0.8.md).
+
 <table width="100%">
   <tr>
     <td width="300" align="left" valign="top">
       <a href="Documentation/Documentation.html#/fr/overview">Manuel hors ligne (HTML)</a><br>
-      <a href="https://github.com/MrMybal/CyDSize">Dépôt privé</a><br>
+      <a href="https://github.com/MrMybal/CyDSize">Dépôt des sources</a><br>
       <a href="VERSION.fr.md">Notes de version</a><br><br>
       <sub>README</sub><br>
       <a href="README.md">English</a> · <a href="README.fr.md">Français</a>
@@ -12,9 +14,9 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Licence de l’application</sub><br><a href="LICENSE"><strong>GPLv3</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.11</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.12</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
       <p><sub>Windows x64 · C++17</sub></p>
-      <p><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.11/CyDSize-0.2.11-win-x64-setup.exe">Setup hors ligne</a><br><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.11/CyDSize-0.2.11-win-x64-portable.zip">Portable complet</a></p>
+      <p><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-setup.exe">Setup hors ligne</a><br><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-portable.zip">Portable complet</a></p>
     </td>
   </tr>
 </table>
@@ -23,7 +25,7 @@
 
 Un analyseur d’espace disque natif pour Windows, conçu pour repérer les fichiers et dossiers volumineux. Parcourez les résultats pendant l’analyse, programmez la mise à la corbeille des éléments inutiles et restaurez-les depuis l’historique si nécessaire.
 
-> **EN DÉVELOPPEMENT · 0.2.11**
+> **EN DÉVELOPPEMENT · 0.2.12**
 >
 > Version de développement destinée aux essais et aux retours. Consultez les [notes de version et limites documentées](VERSION.fr.md) avant utilisation.
 
@@ -86,11 +88,11 @@ L’interface utilise CyUI. L’anglais est la langue du premier lancement ; le 
 
 L’application est implémentée pour **Windows x64** et exige les **droits administrateur**. Windows demande l’élévation au lancement ; si elle est refusée, l’interface ne démarre pas. La CLI et le MCP héritent des droits du processus qui les lance.
 
-Téléchargez le [setup hors ligne Windows x64](https://github.com/MrMybal/CyDSize/releases/download/v0.2.11/CyDSize-0.2.11-win-x64-setup.exe) ou le [portable autonome complet](https://github.com/MrMybal/CyDSize/releases/download/v0.2.11/CyDSize-0.2.11-win-x64-portable.zip). Le setup installe pour l’utilisateur courant, propose `%LOCALAPPDATA%\Programs\CyDSize`, permet de choisir un autre dossier accessible en écriture et ajoute un raccourci **CyDSize** au menu Démarrer. Cette correction de paquetage conserve la version 0.2.11 et les chemins des installations existantes ; utilisez la procédure documentée de désinstallation/réinstallation pour déplacer une copie installée. Extrayez tout le portable dans son propre dossier ; conservez `_cyinstall/` et `CyInstallerUpdate.exe` avec lui. Les deux éditions utilisent **Options → Mises à jour → Rechercher des mises à jour**, leur propre moteur CyInstaller, la fermeture normale et la relance.
+Téléchargez le [setup hors ligne Windows x64](https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-setup.exe) ou le [portable autonome complet](https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-portable.zip). Le setup installe pour l’utilisateur courant, propose `%LOCALAPPDATA%\Programs\CyDSize`, permet de choisir un autre dossier accessible en écriture et ajoute un raccourci **CyDSize** au menu Démarrer. La version 0.2.12 active Code Mode embarqué et l’index documentaire à la demande par défaut, en conservant les chemins des installations existantes ; utilisez la procédure documentée de désinstallation/réinstallation pour déplacer une copie installée. Extrayez tout le portable dans son propre dossier ; conservez `_cyinstall/` et `CyInstallerUpdate.exe` avec lui. Les deux éditions utilisent **Options → Mises à jour → Rechercher des mises à jour**, leur propre moteur CyInstaller, la fermeture normale et la relance.
 
 Ouvrez `CyDSize.exe` ou `Launch-French.cmd`. Les préférences, l’historique de corbeille et les données de l’assistant restent dans `data/` ; les mises à jour gérées et retours arrière le conservent. Fermez CyDSize avant de déplacer tout le dossier portable. Pour migrer un ancien portable non géré, extrayez la nouvelle archive complète à part et transférez uniquement `data/`. Les deux éditions conservent Python pour les scripts existants. Consultez [l’installation, les mises à jour et la migration](Documentation/Documentation.html#/fr/updates).
 
-Cette release utilise explicitement le **mode de vérification GitHub** : dépôt configuré, HTTPS et SHA-256, sans signature cryptographique de l’éditeur ni clé de signature. Le dépôt reste privé : les téléchargements exigent un accès GitHub, et les recherches/téléchargements automatiques sont indisponibles tant que les assets ne sont pas lisibles sans authentification. Aucun jeton GitHub n’est embarqué. Les anciennes installations locales Ed25519 ne peuvent pas revenir à ce mode par mise à jour ordinaire ; utilisez la [migration documentée](Documentation/Documentation.html#/fr/updates/migration).
+Cette release utilise explicitement le **mode de vérification GitHub** : dépôt configuré, HTTPS et SHA-256, sans signature cryptographique de l’éditeur ni clé de signature. Le dépôt de distribution public fournit les téléchargements et les métadonnées de mise à jour sans authentification GitHub. Aucun jeton GitHub n’est embarqué. Les anciennes installations locales Ed25519 ne peuvent pas revenir à ce mode par mise à jour ordinaire ; utilisez la [migration documentée](Documentation/Documentation.html#/fr/updates/migration).
 
 Pour l’aide, ouvrez [Documentation/Documentation.html](Documentation/Documentation.html#/fr/overview) depuis le dossier local des sources ou de compilation, avec son dossier `DocData/` complet, ou appuyez sur F1 dans l’application. Le lecteur CyDoc 0.2.0 propose un arbre des sujets, une recherche par section (**Ctrl+K**), un parcours guidé et le passage anglais/français sur le même sujet. Les captures, schémas et le graphe d’intégration s’ouvrent dans le lecteur et fonctionnent hors ligne. L’affichage des sources sur GitHub n’exécute pas le manuel HTML.
 
@@ -99,7 +101,7 @@ Pour l’aide, ouvrez [Documentation/Documentation.html](Documentation/Documenta
 <details>
 <summary>Compiler l’application et son environnement d’automatisation facultatif</summary>
 
-La compilation requiert Windows x64, Git, les outils C++ Visual Studio 2022 avec CMake 3.24+, Python 3.11+ et les fichiers de développement de libcurl avec prise en charge de TLS. Pour assembler le portable, utilisez libcurl statique x64 avec Schannel et `CURL_STATIC_CRT=ON`. Indiquez son dossier d’installation dans `CURL_ROOT` si CMake ne le trouve pas. Node.js 22+ est nécessaire uniquement pour régénérer le manuel. L’accès au dépôt privé des sources est requis.
+La compilation requiert Windows x64, Git, les outils C++ Visual Studio 2022 avec CMake 3.24+, Python 3.11+ et les fichiers de développement de libcurl avec prise en charge de TLS. Pour assembler le portable, utilisez libcurl statique x64 avec Schannel et `CURL_STATIC_CRT=ON`. Indiquez son dossier d’installation dans `CURL_ROOT` si CMake ne le trouve pas. Node.js 22+ est nécessaire uniquement pour régénérer le manuel. Les sources sont disponibles dans le dépôt indiqué.
 
 ```powershell
 git clone https://github.com/MrMybal/CyDSize.git
@@ -109,7 +111,7 @@ python tools/build.py
 .\build\native\bin\Release\CyDSize.exe
 ```
 
-`bootstrap.py` récupère les révisions exactes de `dependencies.lock.json`. CyUI 1.3.0 est épinglé au commit `1e9ed1f` et compilé depuis `external/CyUI-Chat` avec les sources Dear ImGui fournies par CyUI. Si le cache CMake pointe vers un ancien checkout CyUI, reconfigurez avec `-DCYDSIZE_CYUI_SOURCE_DIR=external/CyUI-Chat` depuis la racine du dépôt. CyMCPSDK 0.7.5 est épinglé au commit `35d2d4f`. Pour utiliser une copie séparée à cette révision, indiquez son dossier source dans la variable de cache CMake `CYDSIZE_MCP_SOURCE_DIR`. La compilation native utilise aussi nlohmann/json, Direct3D 11 et les API Shell de Windows. Le manuel généré est inclus et copié près de l’exécutable. La commande suivante le régénère.
+`bootstrap.py` récupère les révisions exactes de `dependencies.lock.json`. CyUI 1.3.0 est épinglé au commit `1e9ed1f` et compilé depuis `external/CyUI-Chat` avec les sources Dear ImGui fournies par CyUI. Si le cache CMake pointe vers un ancien checkout CyUI, reconfigurez avec `-DCYDSIZE_CYUI_SOURCE_DIR=external/CyUI-Chat` depuis la racine du dépôt. CyMCPSDK 0.8.0 est épinglé au commit `721df76`. Pour utiliser une copie séparée à cette révision, indiquez son dossier source dans la variable de cache CMake `CYDSIZE_MCP_SOURCE_DIR`. La compilation native utilise aussi nlohmann/json, Direct3D 11 et les API Shell de Windows. Le manuel généré est inclus et copié près de l’exécutable. La commande suivante le régénère.
 
 ```powershell
 .\tools\build-docs.ps1
@@ -156,5 +158,5 @@ Ce tableau est un index. Conservez les [notices tierces complètes](licenses/THI
 ## Références et liens
 
 - [Manuel français](Documentation/Documentation.html#/fr/overview) · [English manual](Documentation/Documentation.html#/en/overview).
-- [Dépôt privé des sources](https://github.com/MrMybal/CyDSize) · [Suivi des problèmes](https://github.com/MrMybal/CyDSize/issues).
+- [Dépôt des sources](https://github.com/MrMybal/CyDSize) · [Suivi des problèmes](https://github.com/MrMybal/CyDSize/issues).
 - [Notes de version](VERSION.fr.md) · [CyUI](https://github.com/MrMybal/CyUI) · [CyDoc](https://github.com/MrMybal/CyDoc) · [CyMCPSDK](https://github.com/MrMybal/CyMCPSDK).

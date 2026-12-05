@@ -1,13 +1,17 @@
-# CyDSize 0.2.11
+# CyDSize 0.2.12
 
 [English](VERSION.md) · **EN DÉVELOPPEMENT**
 
 ## Version actuelle
 
 Application native Windows x64, SDK C++/Python, CLI et intégration MCP locale.
-La [release 0.2.11](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.11) fournit un setup hors ligne Windows x64 et un portable géré complet. Le dépôt reste privé ; les téléchargements manuels autorisés fonctionnent, mais les mises à jour en ligne exigent des assets lisibles sans authentification.
+La [release 0.2.12](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.12) fournit un setup hors ligne Windows x64 et un portable géré complet. Les fichiers de release et les métadonnées de mise à jour sont disponibles dans le dépôt de distribution public.
 
 ## Changements
+
+- CyMCPSDK 0.8.0, Code Mode embarqué actif par défaut, catégories d’API et grep natif paginé.
+- Index documentaire à la demande intégré : guide IA explicitement lisible et lien vers le manuel propre à chaque copie de l’application.
+- Désactivation configurable, traces CyInsight partagées facultatives, politiques/schémas/annulations conservés et binaires compilés localement.
 
 - Première publication du setup et du portable autonome avec CyInstaller 0.1.0, vérification GitHub explicite (HTTPS/SHA-256, sans signature de l’éditeur), moteurs par copie, données conservées, confirmation du démarrage et retour arrière.
 - Les anciennes installations locales signées nécessitent une migration vers une nouvelle copie distincte ; leur politique ne peut pas revenir au mode GitHub par mise à jour ordinaire.
@@ -20,7 +24,7 @@ La [release 0.2.11](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.11) fou
 - Base des pourcentages mémorisée : contenu filtré (par défaut), dossier complet ou analyse complète, avec dénominateur visible.
 - Propriétés Windows dans les menus contextuels des éléments et avec Alt+Entrée.
 - CyDSize intègre la détection native des fournisseurs, le chat en continu et l’automatisation via CyMCPSDK.
-- CyMCPSDK 0.7.5 (`35d2d4f`) annonce la fenêtre ouverte pour la découverte locale. Les versions compatibles de CyMCPHub peuvent aussi identifier les instances protégées par jeton.
+- CyMCPSDK 0.8.0 (`721df76`) annonce la fenêtre ouverte pour la découverte locale. Les versions compatibles de CyMCPHub peuvent aussi identifier les instances protégées par jeton.
 - Local contrôlé est le profil MCP par défaut lorsque les préférences ne contiennent aucun choix. L’adresse suffit pour se connecter et CyDSize applique ses autorisations et confirmations. Les profils déjà choisis sont conservés.
 - CyInstaller fournit un setup hors ligne Windows x64 et gère les mises à jour vérifiées en mode GitHub des copies installées et portables en conservant le dossier de données.
 - Le chat et les clients MCP ou CLI connectés à la fenêtre peuvent piloter l’analyse, la navigation, les options et la corbeille. Le chat intégré et les profils MCP contrôlés utilisent les confirmations de CyDSize.

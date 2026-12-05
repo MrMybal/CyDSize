@@ -7,7 +7,7 @@ parent: overview
 order: 1
 previous: overview#getting-started
 next: scanning
-revision: 2
+revision: 3
 ---
 
 Find which files take up space in a folder you know, then save the results. This tutorial only scans metadata and exports a report. For recycling, continue with [Recycle files and restore them](doc:recycle-bin).
@@ -18,7 +18,7 @@ Use Windows x64 and an extracted or installed copy of CyDSize. Keep its files to
 
 ## Install or update {#installation}
 
-Download the [offline setup or complete managed portable](doc:updates#download). Start `CyDSize.exe`; `Launch-French.cmd` selects French. Keep the complete folder and its `data/`. Both editions use their own CyInstaller engine. The [update guide](doc:updates) explains private downloads, verification, moving a portable and migrating an older copy.
+Download the [offline setup or complete managed portable](doc:updates#download). Start `CyDSize.exe`; `Launch-French.cmd` selects French. Keep the complete folder and its `data/`. Both editions use their own CyInstaller engine. The [update guide](doc:updates) explains downloads, verification, moving a portable and migrating an older copy.
 
 ## Scan and inspect {#first-scan}
 
