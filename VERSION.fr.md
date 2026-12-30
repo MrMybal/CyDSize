@@ -1,13 +1,20 @@
-# CyDSize 0.2.12
+# CyDSize 0.2.13
 
 [English](VERSION.md) · **EN DÉVELOPPEMENT**
 
 ## Version actuelle
 
 Application native Windows x64, SDK C++/Python, CLI et intégration MCP locale.
-La [release 0.2.12](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.12) fournit un setup hors ligne Windows x64 et un portable géré complet. Les fichiers de release et les métadonnées de mise à jour sont disponibles dans le dépôt de distribution public.
+La [release 0.2.13](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.13) fournit un setup hors ligne Windows x64 et un portable géré complet. Les fichiers de release et les métadonnées de mise à jour sont disponibles dans le dépôt de distribution public.
 
-## Changements
+## Changements de la version 0.2.13
+
+- Analysez plusieurs disques dans des fenêtres distinctes. Chaque fenêtre dispose de sa propre file et partage l’historique des tâches.
+- Retrouvez les échecs après redémarrage, filtrez-les par cause et réessayez depuis la liste ou le menu contextuel. Les erreurs Windows indiquent le chemin bloqué lorsqu’il est connu.
+- Forcez la mise à la corbeille avec une solution de récupération sur le même disque ou confirmez une suppression définitive directement depuis la sélection. La suppression prend en charge les chemins longs et les fichiers en lecture seule.
+- Récupérez le droit Modifier pour le compte Windows courant après vérification des chemins concernés. Le propriétaire est conservé et les tâches en échec ne sont pas relancées automatiquement.
+
+## Changements précédents
 
 - CyMCPSDK 0.8.0, Code Mode embarqué actif par défaut, catégories d’API et grep natif paginé.
 - Index documentaire à la demande intégré : guide IA explicitement lisible et lien vers le manuel propre à chaque copie de l’application.
@@ -47,7 +54,7 @@ La [release 0.2.12](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.12) fou
 - Les tailles sont logiques. Les liens physiques sont comptés par entrée ; les points de réanalyse et fichiers disponibles dans le cloud sont ignorés. Le moteur parcourt les répertoires sans index MFT NTFS.
 - Les noms UTF-16 impossibles à représenter sont exclus des résultats sélectionnables et des totaux, et signalés comme erreurs. Les refus d’accès et limites atteintes produisent des résultats partiels explicites.
 - Les résultats sont un instantané de l’analyse ; appuyez sur F5 après des opérations sur les fichiers pour actualiser les tailles.
-- La mise à la corbeille récupérable prend en charge les disques locaux fixes. L’historique recense les éléments traités par cette installation. La restauration nécessite que les données restent dans la corbeille Windows et n’écrase jamais une destination existante.
+- La mise à la corbeille est disponible sur les disques locaux fixes. La corbeille CyDSize conserve les données sur le disque d’origine jusqu’à leur restauration ou leur suppression définitive. La restauration nécessite que les données soient encore présentes et préserve les fichiers existants.
 - Les boîtes de dialogue système et diagnostics natifs suivent la langue de Windows ; les identifiants CLI/API restent en anglais.
 - Demander à l’IA nécessite un client agent installé/connecté ou une API/un service local configuré. La disponibilité et les droits sur les modèles dépendent du fournisseur choisi ; une question en échec n’est jamais réessayée automatiquement chez un autre fournisseur.
 - La génération réelle de bout en bout a été vérifiée avec Codex ; les autres adaptateurs sont fournis, mais leurs parcours payants ou propres aux modèles n’ont pas tous été exécutés.

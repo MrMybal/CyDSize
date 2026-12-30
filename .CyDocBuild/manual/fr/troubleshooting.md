@@ -6,7 +6,7 @@ section: Aide
 order: 6
 previous: recycle-bin
 next:
-sourceRevision: 1
+sourceRevision: 4
 ---
 
 Choisissez le symptôme observé, suivez la vérification et confirmez le résultat attendu. Pour une première analyse, utilisez le [tutoriel guidé](doc:quickstart).
@@ -30,6 +30,10 @@ Si seuls certains dossiers échouent, ouvrez **Erreurs d’analyse** depuis le c
 
 L’export est disponible après la fin ou l’arrêt et conserve l’état partiel. Consultez les [paramètres d’analyse](doc:scanning#stop) avant de changer le parallélisme.
 
+**Récupérer mes droits…** est disponible au clic droit sur un élément de l’explorateur, dans **Erreurs d’analyse** pour un accès refusé et dans les détails de la tâche en échec. Si le message Windows identifie précisément le sous-dossier bloqué, CyDSize le présente directement.
+
+Vérifiez le compte Windows et les chemins listés. **Accorder le droit Modifier** ajoute à ce compte les droits de lecture, d’écriture et de suppression sur les seuls éléments affichés. Les autres autorisations et le propriétaire sont conservés. Les liens, les racines de disque et les dossiers système protégés sont exclus. Un refus explicite peut empêcher la réparation. Actualisez l’analyse avec **F5**. Aucune suppression ne démarre et aucune tâche en échec ne reprend sans action de votre part.
+
 ## Les totaux ou pourcentages semblent incorrects {#sizes}
 
 1. Choisissez **Réinitialiser les filtres** et vérifiez le dossier courant ainsi que la **Base des pourcentages** au-dessus de la liste.
@@ -44,12 +48,17 @@ Ouvrez **Tâches et corbeille**, sélectionnez la tâche et lisez son résultat 
 
 | Symptôme | Vérification et solution | Résultat attendu |
 | --- | --- | --- |
-| En attente / en pause | La corbeille attend dix secondes ; les tâches rouvertes démarrent en pause. Examinez-les et choisissez **Reprendre la file** lorsque vous êtes prêt. | Les tâches s’exécutent une par une. |
+| En attente / en pause | La corbeille attend dix secondes ; les tâches rouvertes démarrent en pause. Examinez-les et choisissez **Reprendre la file** lorsque vous êtes prêt. | Chaque fenêtre traite ses tâches une par une. |
 | Dossier impossible à recycler sous filtre | Effacez les filtres de noms et de types avant de sélectionner un dossier. Sous filtre, la corbeille porte sur les fichiers. | L’action sur le dossier devient disponible pour une cible locale prise en charge. |
 | Élément modifié ou remplacé | Relancez l’analyse et examinez l’élément actuel avant une nouvelle demande. | La demande utilise l’identité courante plutôt que des métadonnées périmées. |
 | Destination de restauration existante | Déplacez ou renommez la destination concurrente, puis réessayez la restauration. | L’élément est restauré sans écraser les données existantes. |
 | Élément recyclé indisponible | Vérifiez la corbeille Windows. CyDSize ne peut pas restaurer les données qui en ont été retirées. | Vous savez si la récupération reste possible. |
-| Historique inaccessible en écriture | Fermez l’autre instance utilisant le même dossier de données et vérifiez que `data/` est accessible en écriture et que le stockage dispose d’espace libre. Conservez l’historique, puis redémarrez CyDSize après avoir corrigé la cause. | La page des tâches ne signale plus d’erreur de stockage avant de nouvelles demandes. |
+| Autre fenêtre | Utilisez la fenêtre qui a lancé la tâche pour la suspendre ou l’annuler. | Les autres fenêtres peuvent continuer à traiter leurs propres tâches. |
+| Refus de Windows sans code | Dans **À traiter**, essayez **Forcer la corbeille…** pour conserver une possibilité de restauration. | La corbeille CyDSize utilise encore de l’espace sur le disque. |
+| Suppression définitive souhaitée | Sélectionnez l’élément puis **Forcer la suppression…**. Vérifiez les chemins et confirmez. | Seuls les éléments supprimés avec succès quittent le disque. Contrôlez les erreurs partielles. |
+| Élément trop volumineux | Ouvrez **Propriétés de la corbeille** et vérifiez la capacité du lecteur. Augmentez la limite ou sélectionnez de plus petits groupes. | Pour vérifier la réussite, cherchez **Dans la corbeille** dans l’historique. |
+| Chemin trop long | Raccourcissez un nom de dossier parent, puis relancez l’analyse avec **F5**. | Vous pouvez sélectionner l’élément à son nouveau chemin. |
+| Historique inaccessible en écriture | Une ancienne version de CyDSize peut verrouiller le dossier. Vérifiez que `data/` est accessible en écriture et que le stockage dispose d’espace libre. Conservez l’historique, puis redémarrez CyDSize après avoir corrigé la cause. | La page des tâches ne signale plus d’erreur de stockage avant de nouvelles demandes. |
 
 Après une interruption au résultat incertain, examinez le chemin d’origine et la corbeille Windows avant de réessayer. Consultez [Conservation et cibles prises en charge](doc:recycle-bin#storage).
 

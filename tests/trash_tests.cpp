@@ -2,6 +2,7 @@
 #include <cydsize/scanner.hpp>
 #include <nlohmann/json.hpp>
 #include <windows.h>
+#include "../src/trash_errors.hpp"
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -132,7 +133,7 @@ int main(int argc,char** argv){
             require(queue.restore(file_id),"Temporary identity errors must be retryable after access returns");settled(queue,file_id);
             require(entry(queue,file_id).state==TrashState::restored&&read(file)=="top-level original contents","File restore contents mismatch");
             queue.pause(true);waiting_id=queue.enqueue({{file,27,0}})[0];
-            TrashQueue second(base/L"history",0);wait_for(second,[](const auto&v){return v.ready;});require(!second.snapshot().storage_error.empty(),"Concurrent owners must be refused");
+
         }
         write_legacy_fixture(base/L"history"/L"history.jsonl",folder_id,file_id);
         {
@@ -177,9 +178,159 @@ int main(int argc,char** argv){
             require(std::filesystem::exists(delayed)&&entry(queue,id).state==TrashState::queued,"Grace interval must leave the original untouched");
             settled(queue,id);require(entry(queue,id).state==TrashState::trashed,"Delayed task must run after its grace interval");require(queue.restore(id),"Delayed fixture must be restorable");settled(queue,id);
         }
+        require(detail::operation_error(COPYENGINE_E_RECYCLE_SIZE_TOO_BIG,E_ABORT,E_ABORT)==COPYENGINE_E_RECYCLE_SIZE_TOO_BIG,
+                "The per-item Recycle Bin error must win over abort");
+        for(auto hr:{COPYENGINE_E_RECYCLE_SIZE_TOO_BIG,COPYENGINE_E_RECYCLE_PATH_TOO_LONG,COPYENGINE_E_ACCESS_DENIED_SRC,
+                     COPYENGINE_E_SHARING_VIOLATION_SRC,COPYENGINE_E_RECYCLE_FORCE_NUKE,COPYENGINE_E_DISK_FULL})
+            require(detail::trash_advice(hr)!=nullptr,"Expected actionable Shell error advice");
+        // Two independent workers use the same persistent history. The tests
+        // exercise byte-range locks on separate Windows handles, just as two
+        // application processes do.
+        {
+            const auto directory=base/L"shared-history";
+            const auto left=base/L"input"/L"left.txt",right=base/L"input"/L"right.txt";
+            write(left,"left");write(right,"right");
+            TrashQueue first(directory,0),second(directory,0);
+            for(auto* q:{&first,&second}){
+                const auto snapshot=wait_for(*q,[](const auto& v){return v.ready;});
+                require(snapshot.storage_error.empty(),"Both windows must be usable");
+                q->pause(true);
+            }
+            const auto a=first.enqueue({{left}}).front(),b=second.enqueue({{right}}).front();
+            for(auto* q:{&first,&second})wait_for(*q,[](const auto& v){return v.entries.size()==2;});
+            require(entry(first,b).other_window&&entry(second,a).other_window,"Each window must see the other queue");
+            require(!first.cancel(b)&&!second.cancel(a),"A foreign queue must not be cancelled");
+            bool overlap=false;try{second.enqueue({{left}});}catch(const std::invalid_argument&){overlap=true;}
+            require(overlap,"Concurrent duplicate target must be refused");
+            first.pause(false);settled(first,a);settled(second,a);
+            require(std::filesystem::exists(right)&&second.snapshot().paused,"Resuming must be local to one window");
+            second.pause(false);settled(second,b);settled(first,b);
+            require(first.restore(b)&&second.restore(a),"A window must be able to restore the other window's completed task");
+            settled(first,b);settled(second,a);
+            require(read(left)=="left"&&read(right)=="right","Cross-window restore mismatch");
+        }
+        {
+            const auto directory=base/L"handoff";
+            TrashQueue observer(directory,0);wait_for(observer,[](const auto& v){return v.ready;});
+            std::string id;
+            {
+                TrashQueue closing(directory,0);wait_for(closing,[](const auto& v){return v.ready;});
+                closing.pause(true);id=closing.enqueue({{file}}).front();
+                wait_for(observer,[](const auto& v){return !v.entries.empty()&&v.entries.front().other_window;});
+            }
+            wait_for(observer,[](const auto& v){return v.paused&&!v.entries.front().other_window;});
+            require(observer.cancel(id)&&std::filesystem::exists(file),"Recovered work must stay paused until reviewed");
+        }
+        {
+            TrashQueue queue(base/L"errors",0);wait_for(queue,[](const auto& v){return v.ready;});
+            const auto missing=queue.enqueue({{base/L"input"/L"gone.txt"}}).front();settled(queue,missing);
+            const auto task=entry(queue,missing);
+            require(task.state==TrashState::failed&&task.windows_error==static_cast<unsigned>(HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)),
+                    "Immediate failures must preserve the Windows error");
+            const auto nested_path=base/L"input"/std::wstring(140,L'a')/std::wstring(120,L'b')/L"long.txt";
+            const auto extended=std::filesystem::path(L"\\\\?\\"+nested_path.native());
+            std::filesystem::create_directories(extended.parent_path());write(extended,"long");
+            require(trash_path_key(extended)==trash_path_key(nested_path),"Extended and ordinary paths must share an identity");
+            const auto id=queue.enqueue({{extended}}).front();settled(queue,id);
+            const auto outcome=entry(queue,id);
+            require(outcome.identity_recorded,"Long path must pass the Win32 identity checks");
+            if(outcome.in_bin){
+                require(queue.restore(id),"Long path must support restoration");settled(queue,id);
+            }else require(outcome.state==TrashState::failed&&(outcome.error.find("long path")!=std::string::npos||
+                detail::trash_advice(static_cast<HRESULT>(outcome.windows_error))),"A Shell refusal must explain the failure");
+            if(!outcome.in_bin){
+                queue.resolve_confirmed(outcome,TrashResolution::force_bin);settled(queue,id);
+                const auto forced=entry(queue,id);
+                if(!forced.in_bin)std::cerr<<"Force bin: "<<forced.error<<'\n';
+                require(trash_restorable(forced)&&!std::filesystem::exists(extended),"Force bin must be recoverable");
+                std::cout<<"Forced recycling: "<<(forced.local_bin?"CyDSize":"Windows")<<'\n';
+                require(queue.restore(id),"Force bin must support restore");settled(queue,id);
+            }
+            require(read(extended)=="long","Long path fixture must be preserved");
+            std::cout<<"Long path: "<<trash_state_name(outcome.state)<<" "<<outcome.error<<"\n";
+        }
+        {
+            // Simulate a Shell veto with the real ID of a newly created disposable
+            // directory. The test never changes the user's Recycle Bin quota.
+            const auto journal=base/L"resolution";
+            const auto disposable=base/L"input"/L"disposable";
+            require(std::filesystem::create_directory(disposable),"Require a fresh resolution fixture");
+            const auto child=std::filesystem::path(L"\\\\?\\"+disposable.native())/std::wstring(134,L'a')/std::wstring(125,L'b')/L"read-only.txt";
+            std::filesystem::create_directories(child.parent_path());write(child,"fixture");
+            require(SetFileAttributesW(child.c_str(),FILE_ATTRIBUTE_READONLY),"Make test file read-only");
+            std::string id;
+            {
+                TrashQueue queue(journal,0);wait_for(queue,[](const auto& v){return v.ready;});
+                queue.pause(true);id=queue.enqueue({{disposable}}).front();
+                wait_for(queue,[](const auto& v){return v.entries.front().identity_recorded;});
+                require(queue.cancel(id),"Cancel test fixture preparation");
+            }
+            {
+                const auto log=journal/L"history.jsonl";
+                std::ifstream input(log);std::string line;nlohmann::json last;
+                while(std::getline(input,line))last=nlohmann::json::parse(line);
+                require(last.at("id")==id&&last.at("identityRecorded")==true,"Missing test identity");
+                last["state"]="failed";last["error"]="Windows cannot recycle this item.";
+                last["cancelRequested"]=false;
+                std::ofstream(log,std::ios::app)<<last.dump()<<'\n';
+            }
+            {
+                TrashQueue queue(journal,0);wait_for(queue,[](const auto& v){return v.ready;});
+                auto failed=entry(queue,id);
+                require(trash_can_resolve(failed),"An identified refusal should allow both actions");
+                auto stale=failed;stale.file_id++;
+                bool denied=false;try{queue.resolve_confirmed(stale,TrashResolution::permanent);}catch(const std::runtime_error&){denied=true;}
+                require(denied,"A stale confirmation must be rejected");
+                queue.pause(true);queue.resolve_confirmed(failed,TrashResolution::permanent);
+            }
+            {
+                TrashQueue queue(journal,0);wait_for(queue,[](const auto& v){return v.ready;});
+                auto failed=entry(queue,id);
+                require(failed.state==TrashState::failed&&read(child)=="fixture","Never resume a permanent action after closing");
+                queue.pause(false);queue.resolve_confirmed(failed,TrashResolution::permanent);settled(queue,id);
+                auto done=entry(queue,id);
+                if(done.state!=TrashState::deleted)std::cerr<<"Permanent fixture: "<<done.error<<'\n';
+                require(done.state==TrashState::deleted&&!trash_restorable(done)&&done.removed_items==4&&
+                    !std::filesystem::exists(disposable),"Confirmed deletion must support long and read-only children");
+                require(read(file)=="replacement must survive","Sibling must remain intact");
+            }
+            TrashQueue reopened(journal,0);wait_for(reopened,[](const auto& v){return v.ready;});
+            require(entry(reopened,id).state==TrashState::deleted,"Permanent result must survive restart");
+            std::cout<<"PASS: permanent action, stale confirmation, restart protection, read-only and long paths.\n";
+        }
+        {
+            TrashQueue queue(base/L"direct",0);wait_for(queue,[](const auto& v){return v.ready;});
+            const auto one=base/L"input"/L"direct.txt",two=base/L"input"/L"direct-folder";
+            write(one,"temporary");require(std::filesystem::create_directory(two),"Fresh folder required");write(two/L"child","temporary");
+            auto review=queue.review_deletion({{one},{two},{two/L"child"}});
+            require(review.size()==2&&queue.snapshot().entries.empty(),"Preview must deduplicate parents without scheduling anything");
+            std::filesystem::rename(one,base/L"input"/L"retained.txt");write(one,"replacement");
+            queue.delete_confirmed(review);
+            wait_for(queue,[](const auto& v){return v.entries.size()==2&&!trash_pending(v.entries[0])&&!trash_pending(v.entries[1]);});
+            require(read(one)=="replacement"&&!std::filesystem::exists(two),"Direct action must reject replacements and delete only confirmed items");
+            std::cout<<"PASS: direct confirmation, parent deduplication and replacement protection.\n";
+        }
+        {
+            // A locked file must report the cause and remain actionable. Releasing
+            // the lock alone must not trigger an automatic destructive retry.
+            TrashQueue queue(base/L"locked",0);wait_for(queue,[](const auto& v){return v.ready;});
+            const auto locked=base/L"input"/L"locked-fixture";
+            require(std::filesystem::create_directory(locked),"Fresh lock fixture required");
+            const auto busy=locked/L"busy.txt";write(busy,"unmodified");
+            const auto review=queue.review_deletion({{locked}});
+            const auto handle=CreateFileW(busy.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
+            require(handle!=INVALID_HANDLE_VALUE,"Cannot open lock fixture");
+            queue.delete_confirmed(review);
+            const auto id=queue.snapshot().entries.front().id;settled(queue,id);
+            const auto failed=entry(queue,id);CloseHandle(handle);
+            require(trash_can_resolve(failed)&&failed.windows_error==static_cast<unsigned>(HRESULT_FROM_WIN32(ERROR_SHARING_VIOLATION))&&
+                failed.error.find("busy.txt")!=std::string::npos&&read(busy)=="unmodified","Show the locked file and retain its task");
+            queue.resolve_confirmed(failed,TrashResolution::permanent);settled(queue,id);
+            require(entry(queue,id).state==TrashState::deleted&&!std::filesystem::exists(locked),"Retry the same row after unlocking");
+        }
         // Keep the tiny restored fixture and its journal for review; no test uses
         // a user-owned input or empties the Recycle Bin.
-        std::cout<<"PASS: actual Windows recycling, file/folder restore, Unicode, conflict protection, parent deduplication, cancellation, restart persistence, paused restart, owner lock, changed-file rejection.\n";
+        std::cout<<"PASS: actual Windows recycling, file/folder restore, Unicode, conflict protection, parent deduplication, cancellation, restart persistence, paused restart, concurrent queues, changed-file rejection.\n";
         std::cout<<utf8(base)<<'\n';return 0;
     }catch(const std::exception&e){std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}
 }

@@ -5,10 +5,12 @@
 #include <imgui.h>
 #include <array>
 #include <deque>
+#include <future>
 #include <unordered_map>
 #include <unordered_set>
 #include <memory>
 #include <optional>
+#include "access_repair.hpp"
 #include "explorer_model.hpp"
 #include "assistant_core.hpp"
 #include "app_updates.hpp"
@@ -25,7 +27,7 @@ public:
     void scan(const std::filesystem::path& path);
     bool scanning() const {
 #ifdef CYDSIZE_UI_PREVIEW
-        if(preview_step_<preview_steps_.size())return true;
+        if(preview_step_<preview_steps_.size()||(access_&&access_->scanning.valid()))return true;
         if(page_==6&&(!trash_view_.ready||(!trash_view_.paused&&std::any_of(trash_view_.entries.begin(),trash_view_.entries.end(),cydsize::trash_pending))))return true;
 #endif
         return scanner_.running() || filter_build_.has_value() || !initial_folder_.empty() || (assistant_&&assistant_->busy());
@@ -69,7 +71,15 @@ private:
     void select_node(cydsize::NodeId id, bool context_menu = false);
     bool selection_visible(const cydsize::ScanResult& result, cydsize::NodeId id) const;
     void recycle_selection(const cydsize::ScanResult& result);
-    void cancel_selection(const cydsize::ScanResult& result);
+    std::string recycle_block(const cydsize::ScanResult& result,cydsize::NodeId id);
+    void selection_actions(const cydsize::ScanResult& result);
+    void task_alert();
+    void show_task(const cydsize::TrashEntry& entry);
+    void resolution_actions(const cydsize::TrashEntry& entry, bool menu);
+    void force_delete_selection(const cydsize::ScanResult& r);
+    void confirm_resolution();
+    void review_access(const std::filesystem::path& path);
+    void access_dialog();
     void item_actions(const cydsize::ScanResult& result, cydsize::NodeId id);
     const cydsize::TrashEntry* task_for_node(const cydsize::ScanResult& result, cydsize::NodeId id);
     void task_badge(const cydsize::TrashEntry* task);
@@ -140,6 +150,7 @@ private:
     std::optional<DesktopApproval> desktop_approval_;
     std::deque<nlohmann::json> desktop_outcomes_;
 #ifdef CYDSIZE_UI_PREVIEW
+    std::vector<std::string> preview_clicks_;
     std::string preview_selection_;
     std::string preview_question_;
     std::filesystem::path preview_data_;
@@ -204,6 +215,28 @@ private:
     std::string scan_root_key_;
     bool scan_dirty_ = false;
     bool tasks_opened_ = false;
+    cydsize::NodeId context_node_=cydsize::no_node;
+    std::string alert_id_;
+    bool open_history_=false;
+    std::vector<cydsize::TrashEntry> resolution_targets_;
+    std::future<std::vector<cydsize::TrashEntry>> deletion_review_;
+    struct AccessDialog {
+        std::filesystem::path root;
+        std::atomic_bool stop{false};
+        std::optional<access_repair::Plan> plan;
+        std::optional<access_repair::Report> result;
+        // Futures finish before the plan and the cancellation flag are destroyed.
+        std::future<access_repair::Plan> scanning;
+        std::future<access_repair::Report> applying;
+        unsigned long failure=0;
+        bool opened=false;
+    };
+    std::unique_ptr<AccessDialog> access_;
+    std::string access_issue_;
+    cydsize::TrashResolution resolution_=cydsize::TrashResolution::normal;
+    bool resolution_opened_=false;
+    std::unordered_set<std::string> unresolved_;
+    int problem_filter_=0;
     std::string task_message_;
     std::size_t task_message_count_=0;
 };

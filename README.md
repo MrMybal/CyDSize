@@ -14,9 +14,9 @@ CyMCPSDK 0.8.0: on-demand API categories, native paginated result grep, optional
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Application license</sub><br><a href="LICENSE"><strong>GPLv3</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.2.12</strong></a><br><strong>IN DEVELOPMENT</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.2.13</strong></a><br><strong>IN DEVELOPMENT</strong></p>
       <p><sub>Windows x64 · C++17</sub></p>
-      <p><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-setup.exe">Offline setup</a><br><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-portable.zip">Complete portable</a></p>
+      <p><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.13/CyDSize-0.2.13-win-x64-setup.exe">Offline setup</a><br><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.13/CyDSize-0.2.13-win-x64-portable.zip">Complete portable</a></p>
     </td>
   </tr>
 </table>
@@ -25,7 +25,7 @@ CyMCPSDK 0.8.0: on-demand API categories, native paginated result grep, optional
 
 A native Windows disk space analyzer for finding the files and folders taking up space. Browse results while a scan runs, then queue unwanted items for the Windows Recycle Bin and restore them from history when needed.
 
-> **IN DEVELOPMENT · 0.2.12**
+> **IN DEVELOPMENT · 0.2.13**
 >
 > Development build for testing and feedback. Read the [version notes and documented limitations](VERSION.md) before using it.
 
@@ -54,7 +54,9 @@ CyMCPHub can discover the running MCP service. Hub builds that support `/.well-k
 
 Under **Options → Windows Explorer**, add or remove **CyDSize get** from folder and drive context menus. It launches an elevated scan of the selected location. Windows 11 exposes it through **Show more options**. Re-add it after moving the portable folder.
 
-Select several items with Ctrl/Shift, then use **Actions**, the context menu or Delete to queue recycling. Each task waits ten seconds before processing. Pending items stay marked; right-click to cancel. **Tasks & Recycle Bin** holds the queue and persistent restoration history. Keep the `data/` directory when upgrading. Restoring requires the item to remain in the Windows Recycle Bin and preserves existing destination files.
+Use separate windows to scan several disks. Select items with Ctrl/Shift, then use **Actions**, the context menu or Delete to queue recycling with a ten-second cancellation period. **Tasks & Recycle Bin** keeps failures visible and lets you filter by cause. **Recover my access** lets you review permission changes before applying them.
+
+**Force recycling** tries the Windows Recycle Bin again and can use the CyDSize bin on the same disk. This keeps the data recoverable and still uses disk space. **Force deletion** requires confirmation and is irreversible. Keep the `data/` folder when upgrading.
 
 The interface uses CyUI. English is the first-launch default; French is available in **Options → Language** and through `--lang fr`. The selected language is remembered. Windows system dialogs and native diagnostics follow the operating system's language. The bilingual CyDoc manual opens with F1 and works offline.
 
@@ -88,7 +90,7 @@ The interface uses CyUI. English is the first-launch default; French is availabl
 
 The implemented application targets **Windows x64** and requires **administrator rights**. Windows requests elevation at startup; declining it prevents the graphical application from starting. The CLI/MCP inherit their host process's permissions.
 
-Download the [Windows x64 offline setup](https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-setup.exe) or [complete autonomous portable](https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-portable.zip). The setup installs for the current user, proposes `%LOCALAPPDATA%\Programs\CyDSize`, lets you choose another writable folder, and adds a **CyDSize** Start menu shortcut. Version 0.2.12 enables embedded Code Mode and the on-demand documentation index by default, preserving existing installation paths; use the documented uninstall/reinstall procedure to relocate an installed copy. Extract the complete portable into its own folder; keep `_cyinstall/` and `CyInstallerUpdate.exe` with it. Both editions use **Options → Updates → Check for updates**, their own CyInstaller engine, normal shutdown and relaunch.
+Download the [Windows x64 offline setup](https://github.com/MrMybal/CyDSize/releases/download/v0.2.13/CyDSize-0.2.13-win-x64-setup.exe) or [complete autonomous portable](https://github.com/MrMybal/CyDSize/releases/download/v0.2.13/CyDSize-0.2.13-win-x64-portable.zip). The setup installs for the current user, proposes `%LOCALAPPDATA%\Programs\CyDSize`, lets you choose another writable folder, and adds a **CyDSize** Start menu shortcut. Version 0.2.13 preserves existing installation paths. Follow the documented uninstall and reinstall procedure to relocate an installed copy. Extract the complete portable into its own folder; keep `_cyinstall/` and `CyInstallerUpdate.exe` with it. Both editions use **Options → Updates → Check for updates**, their own CyInstaller engine, normal shutdown and relaunch.
 
 Open `CyDSize.exe` or `Launch-French.cmd`. Preferences, recycling history and assistant data remain in `data/`; managed updates and rollback preserve it. Close CyDSize before moving the entire portable folder. To migrate an older unmanaged portable, extract the new complete archive separately and transfer only `data/`. Both editions retain Python for existing scripts. See [installation, updates and migration](Documentation/Documentation.html#/en/updates).
 

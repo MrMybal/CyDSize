@@ -12,8 +12,10 @@
 #include <vector>
 
 namespace cydsize {
-enum class TrashState { queued, running, trashed, restored, cancelled, failed, unavailable, interrupted };
+enum class TrashState { queued, running, trashed, restored, cancelled, failed, unavailable, interrupted, deleted };
 enum class TrashAction { recycle, restore };
+// Forced actions require an explicit, per-request decision.
+enum class TrashResolution { normal, force_bin, permanent };
 struct TrashRequest {
     std::filesystem::path path;
     std::uint64_t bytes = 0;
@@ -30,6 +32,11 @@ struct TrashEntry {
     TrashAction action = TrashAction::recycle;
     bool in_bin = false, cancel_requested = false, directory = false, identity_recorded = false;
     std::uint64_t expected_filetime = 0;
+    std::uint32_t windows_error = 0;
+    bool other_window = false, local_bin = false;
+    TrashResolution resolution = TrashResolution::normal;
+    std::int64_t deleted_at = 0;
+    std::uint64_t removed_items = 0;
 };
 struct TrashSnapshot {
     std::vector<TrashEntry> entries;
@@ -38,10 +45,10 @@ struct TrashSnapshot {
     std::string storage_error;
 };
 
-// Serial Windows Recycle Bin queue. All filesystem/COM/journal I/O is performed
-// by its worker, including startup. Public commands only mutate memory. The
-// state directory must remain available; a second owner is refused. Pending
-// tasks reopen paused. Destruction stops the active task and preserves the queue.
+// Serial Windows Recycle Bin queue. Its worker owns COM, journal and file mutations.
+// Direct deletion also needs a read-only identity check before showing the dialog. The
+// state directory must remain available. Concurrent workers share the journal
+// and own separate queues. Abandoned pending tasks reopen paused.
 class TrashQueue {
 public:
     explicit TrashQueue(std::filesystem::path state_directory, unsigned grace_seconds = 10);
@@ -49,6 +56,11 @@ public:
     TrashQueue(const TrashQueue&) = delete;
     TrashQueue& operator=(const TrashQueue&) = delete;
     std::vector<std::string> enqueue(const std::vector<TrashRequest>& requests);
+    // The caller must display the exact task and obtain explicit confirmation.
+    // Recovered tasks never inherit confirmation from a previous process.
+    std::vector<TrashEntry> review_deletion(const std::vector<TrashRequest>& requests) const;
+    void delete_confirmed(const std::vector<TrashEntry>& displayed);
+    void resolve_confirmed(const TrashEntry& displayed, TrashResolution resolution);
     bool cancel(const std::string& id);
     bool restore(const std::string& id);
     std::size_t restore_many(const std::vector<std::string>& ids);
@@ -56,6 +68,8 @@ public:
     TrashSnapshot snapshot() const;
     std::uint64_t revision() const;
 private:
+    std::vector<TrashEntry> prepare_items(const std::vector<TrashRequest>& requests) const;
+    std::vector<std::string> submit(std::vector<TrashEntry> items,bool permanent);
     void run() noexcept;
     void changed(std::size_t index);
     mutable std::mutex mutex_;
@@ -64,7 +78,7 @@ private:
     unsigned grace_seconds_;
     TrashSnapshot model_;
     std::deque<TrashEntry> events_;
-    std::set<std::size_t> queued_;
+    std::set<std::size_t> queued_, confirmed_;
     std::uint64_t next_order_ = 0;
     std::atomic_bool stopping_{false}, active_cancel_{false};
     std::thread worker_;
@@ -75,4 +89,6 @@ std::string trash_path_key(const std::filesystem::path& path);
 bool trash_path_within(const std::string& child, const std::string& parent);
 const char* trash_state_name(TrashState state);
 bool trash_pending(const TrashEntry& entry);
+bool trash_can_resolve(const TrashEntry& entry);
+bool trash_restorable(const TrashEntry& entry);
 }

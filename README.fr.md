@@ -14,9 +14,9 @@ CyMCPSDK 0.8.0 : catégories d’API à la demande, grep natif paginé, Code Mod
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Licence de l’application</sub><br><a href="LICENSE"><strong>GPLv3</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.12</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.13</strong></a><br><strong>EN DÉVELOPPEMENT</strong></p>
       <p><sub>Windows x64 · C++17</sub></p>
-      <p><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-setup.exe">Setup hors ligne</a><br><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-portable.zip">Portable complet</a></p>
+      <p><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.13/CyDSize-0.2.13-win-x64-setup.exe">Setup hors ligne</a><br><a href="https://github.com/MrMybal/CyDSize/releases/download/v0.2.13/CyDSize-0.2.13-win-x64-portable.zip">Portable complet</a></p>
     </td>
   </tr>
 </table>
@@ -25,7 +25,7 @@ CyMCPSDK 0.8.0 : catégories d’API à la demande, grep natif paginé, Code Mod
 
 Un analyseur d’espace disque natif pour Windows, conçu pour repérer les fichiers et dossiers volumineux. Parcourez les résultats pendant l’analyse, programmez la mise à la corbeille des éléments inutiles et restaurez-les depuis l’historique si nécessaire.
 
-> **EN DÉVELOPPEMENT · 0.2.12**
+> **EN DÉVELOPPEMENT · 0.2.13**
 >
 > Version de développement destinée aux essais et aux retours. Consultez les [notes de version et limites documentées](VERSION.fr.md) avant utilisation.
 
@@ -54,7 +54,9 @@ CyMCPHub peut détecter le service MCP actif. Les versions du Hub qui prennent e
 
 Dans **Options → Explorateur Windows**, ajoutez ou retirez **CyDSize get** du menu contextuel des dossiers et lecteurs. Cette action lance une analyse avec élévation de l’emplacement sélectionné. Sous Windows 11, elle est accessible dans **Afficher plus d’options**. Ajoutez-la de nouveau après avoir déplacé le dossier portable.
 
-Sélectionnez plusieurs éléments avec Ctrl/Maj, puis utilisez **Actions**, le clic droit ou Suppr pour programmer leur mise à la corbeille. Chaque tâche attend dix secondes avant son traitement. Les éléments en attente restent marqués ; le clic droit permet l’annulation. **Tâches et corbeille** regroupe la file et l’historique persistant de restauration. Conservez le dossier `data/` lors des mises à jour. Une restauration nécessite que l’élément reste dans la corbeille Windows et préserve les fichiers déjà présents à destination.
+Ouvrez plusieurs fenêtres pour analyser différents disques. Sélectionnez les éléments avec Ctrl/Maj puis utilisez **Actions**, le clic droit ou Suppr. Vous avez dix secondes pour annuler une mise à la corbeille classique. **Tâches et corbeille** conserve les échecs et permet de les filtrer par cause. **Récupérer mes droits** affiche les chemins concernés avant de modifier les permissions.
+
+**Forcer la corbeille** réessaie la corbeille Windows et peut utiliser la corbeille CyDSize sur le même disque. Les éléments restent récupérables et occupent toujours de l’espace. **Forcer la suppression** demande une confirmation et entraîne une suppression irréversible. Conservez le dossier `data/` lors des mises à jour.
 
 L’interface utilise CyUI. L’anglais est la langue du premier lancement ; le français se choisit dans **Options → Langue** ou avec `--lang fr`. Le choix est mémorisé. Les boîtes de dialogue système et les diagnostics natifs suivent la langue de Windows. Le manuel CyDoc bilingue s’ouvre avec F1 et fonctionne hors ligne.
 
@@ -88,7 +90,7 @@ L’interface utilise CyUI. L’anglais est la langue du premier lancement ; le 
 
 L’application est implémentée pour **Windows x64** et exige les **droits administrateur**. Windows demande l’élévation au lancement ; si elle est refusée, l’interface ne démarre pas. La CLI et le MCP héritent des droits du processus qui les lance.
 
-Téléchargez le [setup hors ligne Windows x64](https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-setup.exe) ou le [portable autonome complet](https://github.com/MrMybal/CyDSize/releases/download/v0.2.12/CyDSize-0.2.12-win-x64-portable.zip). Le setup installe pour l’utilisateur courant, propose `%LOCALAPPDATA%\Programs\CyDSize`, permet de choisir un autre dossier accessible en écriture et ajoute un raccourci **CyDSize** au menu Démarrer. La version 0.2.12 active Code Mode embarqué et l’index documentaire à la demande par défaut, en conservant les chemins des installations existantes ; utilisez la procédure documentée de désinstallation/réinstallation pour déplacer une copie installée. Extrayez tout le portable dans son propre dossier ; conservez `_cyinstall/` et `CyInstallerUpdate.exe` avec lui. Les deux éditions utilisent **Options → Mises à jour → Rechercher des mises à jour**, leur propre moteur CyInstaller, la fermeture normale et la relance.
+Téléchargez le [setup hors ligne Windows x64](https://github.com/MrMybal/CyDSize/releases/download/v0.2.13/CyDSize-0.2.13-win-x64-setup.exe) ou le [portable autonome complet](https://github.com/MrMybal/CyDSize/releases/download/v0.2.13/CyDSize-0.2.13-win-x64-portable.zip). Le setup installe pour l’utilisateur courant, propose `%LOCALAPPDATA%\Programs\CyDSize`, permet de choisir un autre dossier accessible en écriture et ajoute un raccourci **CyDSize** au menu Démarrer. La version 0.2.13 conserve les chemins des installations existantes. Pour déplacer une copie installée, suivez la procédure de désinstallation et de réinstallation du manuel. Extrayez tout le portable dans son propre dossier ; conservez `_cyinstall/` et `CyInstallerUpdate.exe` avec lui. Les deux éditions utilisent **Options → Mises à jour → Rechercher des mises à jour**, leur propre moteur CyInstaller, la fermeture normale et la relance.
 
 Ouvrez `CyDSize.exe` ou `Launch-French.cmd`. Les préférences, l’historique de corbeille et les données de l’assistant restent dans `data/` ; les mises à jour gérées et retours arrière le conservent. Fermez CyDSize avant de déplacer tout le dossier portable. Pour migrer un ancien portable non géré, extrayez la nouvelle archive complète à part et transférez uniquement `data/`. Les deux éditions conservent Python pour les scripts existants. Consultez [l’installation, les mises à jour et la migration](Documentation/Documentation.html#/fr/updates).
 

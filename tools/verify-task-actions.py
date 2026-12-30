@@ -4,6 +4,7 @@ import argparse
 import json
 import subprocess
 import uuid
+import time
 from build import ROOT
 
 renderer=ROOT/'build/native/preview/Release/cydsize-ui-preview.exe'
@@ -18,12 +19,13 @@ def latest(base):
         row=json.loads(line);result[row['id']]=row
     return list(result.values())
 def click(target,button=0):return {'target':target,'button':button}
-def capture(base,name,steps,language='fr',*,page=6,scan=None):
+def capture(base,name,steps,language='fr',*,page=6,scan=None,extra=()):
     script=base/'clicks.json';script.write_text(json.dumps(steps),encoding='utf-8')
     args=[renderer,'--capture',output/(name+'.png'),'--history-dir',base/'history','--page',page,
           '--lang',language,'--capture-input',script]
     if scan is not None:
         args.extend(['--scan',scan])
+    args.extend(extra)
     invoke(args)
     diagnostic=json.loads((base/'history/capture-diagnostics.json').read_text(encoding='utf-8'))
     assert diagnostic['inputSteps']==len(steps),diagnostic
@@ -46,8 +48,123 @@ assert result['selectedCount']==1 and result['recycleTargets']==[str(selected)],
 assert result['tasks']==[] and latest(base)==[],result
 assert selected.read_text(encoding='utf-8')=='selected file' and other.read_text(encoding='utf-8')=='keep this file'
 print('PASS: Ctrl+click in Largest files prepares only the selected file, with zero tasks submitted.')
+directory=folder/'Sample folder'
+directory.mkdir()
+(directory/'example.txt').write_text('inside folder',encoding='utf-8')
+target='tree:'+str(directory)
+capture(base,'folder-menu',[click(target,1)],page=0,scan=folder,extra=('--view','folder','--show-map'))
+for tag,page,steps,expected,extra in [
+        ('tree-right-click',0,[click(target,1)],directory,()),
+        ('folder-right-click',0,[click(target,1)],directory,('--view','folder','--show-map')),
+        ('map-right-click',0,[click('map:'+str(directory),1)],directory,('--view','folder','--show-map')),
+        ('largest-right-click',1,[click('largest:'+str(selected),1)],selected,()),
+        ('actions-click',0,[click('tree:'+str(other)),click('actions-button')],other,())]:
+    result=capture(base,tag,[*steps,dict(click('recycle-action'),inspectClick=True)],page=page,scan=folder,extra=extra)
+    assert result['recycleClicks']==[str(expected)],result
+    assert result['tasks']==[] and latest(base)==[] and expected.exists(),result
+    print('PASS: Recycle Bin menu click:',tag)
+for tag,steps in [
+        ('direct-confirm',[click(target),click('delete-direct')]),
+        ('context-confirm',[click(target,1),click('delete-context')]),
+        ('largest-confirm',[click('largest:'+str(selected)),click('delete-direct')])]:
+    page=1 if tag=='largest-confirm' else 0
+    result=capture(base,tag,steps,page=page,scan=folder)
+    assert result['confirmingResolution'] and not result['tasks'],result
+    assert (directory/'example.txt').read_text()=='inside folder' and selected.exists()
+    print('PASS: direct confirmation without recycling:',tag)
+result=capture(base,'direct-cancel',[click(target),click('delete-direct'),click('resolution-cancel')],page=0,scan=folder)
+assert not result['confirmingResolution'] and not latest(base) and directory.exists(),result
+result=capture(base,'access-explorer',[click(target,1),click('access-context')],page=0,scan=folder)
+assert result['accessRoot']==str(directory) and result['accessError']==0 and result['accessCount']==0,result
+assert not latest(base) and (directory/'example.txt').read_text()=='inside folder'
+# Old numeric failures and new HRESULT records should be readable without
+# creating oversized files or changing the user's Recycle Bin quota.
+entries=[]
+for code,name in [(0x80270021,'Access'),(0x80270027,'Busy'),(0x80270038,'Long path'),(0x80270037,'Large folder')]:
+    entries.append(dict(schemaVersion=1,id=name,originalPath=str(folder/name),bytes=80*1024**3,
+                        state='failed',action='recycle',createdAt=1,readyAt=1,identityRecorded=True,fileId=42,volumeId=7,directory=True,
+                        error='Windows operation failed: Windows error '+str(code)))
+entries[-1]['windowsError']=0x80270037
+blocked=folder/'Access'/'Nested'/'Native'
+blocked.mkdir(parents=True)
+entries[0].update(error=f'Cannot access {blocked}: Accès refusé. [0x80070005]',windowsError=0x80070005)
+entries.append(dict(entries[-1],id='Generic',originalPath=str(directory),windowsError=0,queuedOrder=5,
+                    error='Windows cannot recycle this item. Check the drive’s Recycle Bin settings and size limit. Permanent deletion was blocked.'))
+(base/'history/history.jsonl').write_text(''.join(json.dumps(e)+'\n' for e in entries),encoding='utf-8')
+for tag,steps in [
+        ('access-task',[click('row:Access'),click('access-task-button')]),
+        ('access-row',[click('access-row:Access')]),
+        ('access-menu',[click('row:Access',1),click('access-task-context')])]:
+    result=capture(base,tag,steps)
+    assert result['accessRoot']==str(blocked) and result['accessError']==0 and result['accessCount']==0,result
+result=capture(base,'access-dismiss',[click('access-row:Access'),click('access-close')])
+assert 'accessRoot' not in result and latest(base)==entries and blocked.exists(),result
+print('PASS: permissions review from Explorer and failed task, exact child path and no automatic changes.')
+result=capture(base,'recycle-errors',[click('row:Large folder')])
+assert result['unresolvedCount']==len(result['tasks'])==5 and all(e['state']=='failed' for e in result['tasks']),result
+for tag,steps in [
+        ('failed-direct',[click('delete-row:Generic')]),
+        ('failed-context',[click('row:Generic',1),click('permanent-context')]),
+        ('force-confirm',[click('row:Generic'),click('force-button')]),
+        ('permanent-confirm',[click('row:Generic'),click('permanent-button')])]:
+    result=capture(base,tag,steps)
+    assert result['confirmingResolution'] and result['unresolvedCount']==5,result
+result=capture(base,'filtered-errors',[click('problem-filter'),click('filter:1'),click('row:Large folder')])
+assert result['unresolvedCount']==5 and latest(base)==entries,result
+result=capture(base,'failed-explorer',[click(target,1),click('force-context')],page=0,scan=folder)
+assert result['confirmingResolution'] and latest(base)==entries,result
+print('PASS: persistent failures, cause filter, direct and context actions, recoverable and irreversible dialogs.')
 if options.selection_only:
     raise SystemExit(0)
+
+# Keep two actual application processes alive on the same history while
+# each queues a different item. Release them separately to avoid racing
+# the preview-only diagnostics output file.
+base=ROOT/'artifacts'/('task-ui-'+uuid.uuid4().hex)
+folder=base/'input'/'Sample folder'
+folder.mkdir(parents=True)
+file=base/'input'/'Sample file.txt'
+file.write_text('sample file contents')
+(folder/'Nested.txt').write_text('sample nested contents')
+(folder/'Added after scan.txt').write_text('new contents after scheduling')
+(base/'history').mkdir()
+workers=[]
+try:
+    for index,path in enumerate((file,folder)):
+        script=base/f'clicks-{index}.json'
+        row='tree:'+str(path)
+        script.write_text(json.dumps([click(row,1),click('recycle-action'),
+                                       dict(click(row),gate=f'finish-{index}')]),encoding='utf-8')
+        workers.append(subprocess.Popen([renderer,'--capture',output/f'concurrent-{index}.png',
+            '--history-dir',base/'history','--page','0','--scan',base/'input','--view','folder',
+            '--lang','fr','--capture-input',script]))
+    deadline=time.monotonic()+60
+    while time.monotonic()<deadline:
+        if (base/'history/history.jsonl').exists():
+            try:
+                rows=latest(base)
+            except json.JSONDecodeError:
+                continue
+            if len(rows)==2 and all(r['state']=='trashed' for r in rows):
+                break
+        time.sleep(.2)
+    else:
+        raise AssertionError('The two concurrent jobs did not finish in time')
+    events=[json.loads(line) for line in (base/'history/history.jsonl').read_text(encoding='utf-8').splitlines()]
+    owners={e['owner'] for e in events if e['state']=='running'}
+    assert len(owners)==2 and not file.exists() and not folder.exists(),events
+finally:
+    try:
+        for index,process in enumerate(workers):
+            (base/'history'/f'finish-{index}').touch()
+            assert process.wait(timeout=45)==0
+            status=json.loads((base/'history/capture-diagnostics.json').read_text(encoding='utf-8'))
+            assert status['inputSteps']==3 and len(status['tasks'])==2,status
+    finally:
+        for index in range(len(workers)):
+            (base/'history'/f'finish-{index}').touch(exist_ok=True)
+        invoke([fixtures,'--restore-ui-fixture',base])
+print('PASS: two concurrent UI processes, two queue owners, shared journal and restored fixtures.')
 
 for case in ('context','paused-cancel','batch','empty-selection','retry'):
     base=ROOT/'artifacts'/('task-ui-'+uuid.uuid4().hex)

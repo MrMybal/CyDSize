@@ -77,6 +77,17 @@ bool reveal(const std::filesystem::path& path) {
     if (!item) return false;
     const auto result = SHOpenFolderAndSelectItems(item, 0, nullptr, 0); ILFree(item); return SUCCEEDED(result);
 }
+bool bin_properties(HWND owner) {
+    PIDLIST_ABSOLUTE bin=nullptr;
+    if(FAILED(SHGetKnownFolderIDList(FOLDERID_RecycleBinFolder,0,nullptr,&bin)))return false;
+    SHELLEXECUTEINFOW info{sizeof(info)};
+    info.hwnd=owner;
+    info.fMask=SEE_MASK_INVOKEIDLIST|SEE_MASK_IDLIST|SEE_MASK_FLAG_NO_UI;
+    info.lpVerb=L"properties";info.lpIDList=bin;info.nShow=SW_SHOWNORMAL;
+    const bool shown=ShellExecuteExW(&info)!=FALSE;
+    CoTaskMemFree(bin);
+    return shown;
+}
 bool properties(HWND owner,const std::filesystem::path& path) {
     SHELLEXECUTEINFOW info{sizeof(info)};info.hwnd=owner;info.fMask=SEE_MASK_INVOKEIDLIST|SEE_MASK_FLAG_NO_UI;
     info.lpVerb=L"properties";info.lpFile=path.c_str();info.nShow=SW_SHOWNORMAL;

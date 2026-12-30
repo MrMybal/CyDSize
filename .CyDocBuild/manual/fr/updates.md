@@ -7,18 +7,18 @@ parent: overview
 order: 1.5
 previous: quickstart#installation
 next: quickstart#first-scan
-sourceRevision: 4
+sourceRevision: 5
 ---
 
 ## Choisir une distribution Windows x64 {#download}
 
-Téléchargez depuis la [release CyDSize 0.2.12](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.12). Cette version de développement prend en charge Windows x64 ; elle ne fournit pas de build Linux. Le dépôt de distribution public propose les téléchargements sans authentification GitHub.
+Téléchargez depuis la [release CyDSize 0.2.13](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.13). Cette version de développement prend en charge Windows x64 ; elle ne fournit pas de build Linux. Le dépôt de distribution public propose les téléchargements sans authentification GitHub.
 
 | Fichier | Utilisation |
 | --- | --- |
-| `CyDSize-0.2.12-win-x64-setup.exe` | Installateur hors ligne complet pour l’utilisateur Windows courant. |
-| `CyDSize-0.2.12-win-x64-portable.zip` | Portable complet : extrayez toute l’archive dans son propre dossier. |
-| `*-portable-payload.zip` et `CyDSize-0.2.12-win-x64.zip` | Payloads de mise à jour CyInstaller ; utilisez le portable complet ou le setup pour commencer à utiliser l’application. |
+| `CyDSize-0.2.13-win-x64-setup.exe` | Installateur hors ligne complet pour l’utilisateur Windows courant. |
+| `CyDSize-0.2.13-win-x64-portable.zip` | Portable complet : extrayez toute l’archive dans son propre dossier. |
+| `*-portable-payload.zip` et `CyDSize-0.2.13-win-x64.zip` | Payloads de mise à jour CyInstaller ; utilisez le portable complet ou le setup pour commencer à utiliser l’application. |
 
 Le setup propose `%LOCALAPPDATA%\Programs\CyDSize` pour l’utilisateur courant et permet de choisir un autre dossier avec les droits d’écriture nécessaires. Program Files n’est pas imposé. L’application, le dossier final par défaut, le raccourci du menu Démarrer et l’entrée de désinstallation Windows portent le nom **CyDSize**. Choisissez un dossier vide pour une installation neuve ; migrez d’abord un ancien dossier occupé.
 
@@ -56,7 +56,7 @@ Les anciens builds **locaux** de l’installateur 0.2.10 utilisaient Ed25519. Au
 
 Pour migrer sans la remplacer, utilisez le nouveau portable géré dans un dossier distinct et transférez le dossier `data/` sauvegardé. Si vous préférez l’édition installée, sauvegardez `data/`, désinstallez l’ancienne installation enregistrée en conservant ses données, puis utilisez le nouveau setup dans un dossier vide et restaurez votre sauvegarde. Gardez l’ancien setup de confiance et la sauvegarde jusqu’à validation. N’effacez et ne modifiez pas un reçu pour contourner la vérification.
 
-Changer le dossier par défaut concerne uniquement les nouvelles installations. Une copie gérée existante conserve son chemin enregistré, y compris un ancien dossier personnalisé. Pour déplacer une copie installée, fermez-la, sauvegardez `data/` hors du dossier du programme, désinstallez par son entrée CyInstaller enregistrée en conservant les données, puis installez dans la destination vide choisie et restaurez la sauvegarde. Si les données conservées occupent encore la cible souhaitée, préservez-les hors de ce dossier et vérifiez que la cible est vide avant le setup. Ne renommez jamais manuellement le dossier installé et ne modifiez pas les chemins de son reçu ou du registre. La version 0.2.12 met à jour les copies compatibles sur place en conservant leurs données.
+Changer le dossier par défaut concerne uniquement les nouvelles installations. Une copie gérée existante conserve son chemin enregistré, y compris un ancien dossier personnalisé. Pour déplacer une copie installée, fermez-la, sauvegardez `data/` hors du dossier du programme, désinstallez par son entrée CyInstaller enregistrée en conservant les données, puis installez dans la destination vide choisie et restaurez la sauvegarde. Si les données conservées occupent encore la cible souhaitée, préservez-les hors de ce dossier et vérifiez que la cible est vide avant le setup. Ne renommez jamais manuellement le dossier installé et ne modifiez pas les chemins de son reçu ou du registre. La version 0.2.13 met à jour les copies compatibles sur place en conservant leurs données.
 
 ## Revenir en arrière ou récupérer {#recovery}
 

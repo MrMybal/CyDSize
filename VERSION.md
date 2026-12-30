@@ -1,13 +1,20 @@
-# CyDSize 0.2.12
+# CyDSize 0.2.13
 
 [Français](VERSION.fr.md) · **IN DEVELOPMENT**
 
 ## Current build
 
 Windows x64 native application, C++/Python SDKs, CLI and local MCP integration.
-[Release 0.2.12](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.12) provides a Windows x64 offline setup and complete managed portable. Release assets and update metadata are available from the public distribution repository.
+[Release 0.2.13](https://github.com/MrMybal/CyDSize/releases/tag/v0.2.13) provides a Windows x64 offline setup and complete managed portable. Release assets and update metadata are available from the public distribution repository.
 
-## Changes
+## Changes in 0.2.13
+
+- Scan multiple disks in separate windows. Each window has its own queue and shares the task history.
+- Review failed tasks after restarting, filter by cause and retry from the list or context menu. Windows errors show the affected path when available.
+- Retry recycling with a recoverable fallback on the same drive, or confirm permanent deletion directly from the selection. Permanent deletion supports long paths and read-only files.
+- Recover Modify access for the current Windows account after reviewing the affected paths. The owner is preserved and failed tasks stay paused until you retry them.
+
+## Earlier changes
 
 - CyMCPSDK 0.8.0, embedded Code Mode enabled by default, API categories and native paginated result grep.
 - Built-in on-demand documentation index with an explicitly readable embedded AI guide and a manual link resolved for each application copy.
@@ -47,7 +54,7 @@ Windows x64 native application, C++/Python SDKs, CLI and local MCP integration.
 - Sizes are logical bytes. Hard links are counted per entry; reparse points and cloud placeholders are skipped. The engine enumerates directories rather than an NTFS MFT index.
 - Unrepresentable UTF-16 filenames are excluded from selectable results and totals and reported as issues. Access errors and reached limits produce explicit partial results.
 - Results are a live scan snapshot; press F5 after file operations to refresh sizes.
-- Recoverable recycling supports local fixed drives. History covers items handled by this installation. Restoration requires the data to remain in the Windows Recycle Bin and never overwrites an existing destination.
+- Recycling is available on local fixed drives. The CyDSize bin keeps data on the original drive until restored or permanently deleted. Restoration requires the recycled data and never overwrites an existing destination.
 - Windows system dialogs and native diagnostics follow the operating system language; CLI/API identifiers remain English.
 - Ask AI requires an installed/authenticated agent client or configured API/local service. Availability and model rights depend on the selected provider; the app never retries a failed question through another provider.
 - Live end-to-end generation was checked with Codex; other provider adapters are included but their paid/model-specific generation paths were not all exercised.

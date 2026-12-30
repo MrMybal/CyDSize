@@ -344,10 +344,13 @@ Json Application::desktop_tasks(const Json& args) {
             continue;
         if (total++ < offset || values.size() >= limit) continue;
         values.push_back({{"taskId", entry.id}, {"path", entry.original_path}, {"state", name},
-            {"action", entry.action == cydsize::TrashAction::restore ? "restore" : "recycle"},
+            {"action", entry.action == cydsize::TrashAction::restore ? "restore" :
+                entry.resolution == cydsize::TrashResolution::permanent ? "delete" :
+                entry.resolution == cydsize::TrashResolution::force_bin ? "force_recycle" : "recycle"},
             {"logicalBytes", entry.bytes}, {"inBin", entry.in_bin}, {"directory", entry.directory},
             {"restoredPath", entry.restored_path}, {"error", entry.error}, {"createdAt", entry.created_at},
-            {"readyAt", entry.ready_at}, {"cancelRequested", entry.cancel_requested}});
+            {"localBin", entry.local_bin}, {"deletedAt", entry.deleted_at}, {"removedItems", entry.removed_items},
+            {"otherWindow", entry.other_window}, {"windowsError", entry.windows_error}, {"readyAt", entry.ready_at}, {"cancelRequested", entry.cancel_requested}});
     }
     return {{"ready", trash_view_.ready}, {"paused", trash_view_.paused}, {"revision", trash_view_.revision},
         {"error", trash_view_.storage_error}, {"items", std::move(values)}, {"total", total},
@@ -367,7 +370,7 @@ Json Application::desktop_task_action(const Json& args, bool require_confirmatio
         if (!queue.paused) return {{"paused", false}};
         std::vector<std::string> targets;
         for (const auto& entry : queue.entries)
-            if (cydsize::trash_pending(entry)) targets.push_back(entry.original_path);
+            if (cydsize::trash_pending(entry) && !entry.other_window) targets.push_back(entry.original_path);
         if (targets.empty()) { trash_->pause(false); return {{"paused", false}}; }
         return confirm_desktop_action(require_confirmation, "Resume pending Recycle Bin tasks", std::move(targets),
             [this, revision = queue.revision]() -> Json {
@@ -416,7 +419,7 @@ Json Application::desktop_task_action(const Json& args, bool require_confirmatio
             return entry.id == id;
         });
         if (found == queue.entries.end()) throw Error("NotFound", "Recycle Bin task was not found");
-        if (action == "restore" && (!found->in_bin || cydsize::trash_pending(*found) || found->recycled_pidl.empty()))
+        if (action == "restore" && !cydsize::trash_restorable(*found))
             throw Error("InvalidState", "The task does not have a restorable item");
         if (action == "retry") {
             if (found->state != cydsize::TrashState::failed || found->in_bin ||

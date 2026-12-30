@@ -6,6 +6,8 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 STRING = r'"(?:\\.|[^"\\])*"'
 sources = {path.name: path.read_text(encoding='utf-8') for path in (ROOT/'src').glob('*.cpp') if path.name!='cli.cpp'}
+for name in ('trash_errors.hpp', 'trash_journal.hpp'):
+    sources[name]=(ROOT/'src'/name).read_text(encoding='utf-8')
 catalog = {}
 for text in sources.values():
     for block in re.findall(r'registerTranslations\("fr",\s*\{(.*?)\}\s*\);', text, re.S):
@@ -16,12 +18,19 @@ for text in sources.values():
             catalog[key] = value
 required = set()
 for name, text in sources.items():
-    if name in ('app.cpp', 'trash_ui.cpp', 'assistant_ui.cpp'):
-        required.update(json.loads(value) for value in re.findall(r'\b(?:translated|trLabel|tr|t|label)\(\s*(' + STRING + r')', text))
+    if name in ('app.cpp', 'trash_ui.cpp', 'assistant_ui.cpp', 'access_repair_ui.cpp'):
+        required.update(json.loads(value) for value in re.findall(r'\b(?:translated|trLabel|tr|t|label|action|reason)\(\s*(' + STRING + r')', text))
     required.update(json.loads(value).rstrip() for value in re.findall(r'throw std::\w+\(\s*(' + STRING + r')', text))
     if name == 'trash.cpp':
         required.update(json.loads(value) for value in re.findall(r'check\([^;\n]+,\s*(' + STRING + r')\)', text))
+    if name == 'trash_journal.hpp':
+        required.update(json.loads(value) for value in re.findall(r'\bfail\(\s*(' + STRING + r')',text))
+    if name == 'trash_errors.hpp':
+        required.update(json.loads(value) for value in re.findall(r'describe\(Problem::\w+,\s*(' + STRING + r')',text))
     if name == 'trash_ui.cpp':
+        filters=re.search(r'const char\* filters\[\]=\{(.*?)\};',text,re.S).group(1)
+        required.update(json.loads(value) for value in re.findall(STRING,filters))
+    if name in ('trash_ui.cpp', 'trash_errors.hpp'):
         required.update(json.loads(value) for value in re.findall(r'\breturn\s+(' + STRING + r')',text) if value!='"-"')
 required.update(('Tasks & Recycle Bin', 'Task', 'Ready', 'Scanning', 'Completed', 'Cancelled', 'Failed', 'Limit reached',
                  'Pending recycling', 'Restore queued', 'Cancelling', 'Recycling / restoring', 'In Recycle Bin', 'Restored',

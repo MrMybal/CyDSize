@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.13] - 2026-12-30
+
+- Scan multiple disks in separate windows. Each window has its own queue and shares the task history.
+- Review failed tasks after restarting, filter by cause and retry from the list or context menu. Windows errors show the affected path when available.
+- Retry recycling with a recoverable fallback on the same drive, or confirm permanent deletion directly from the selection. Permanent deletion supports long paths and read-only files.
+- Recover Modify access for the current Windows account after reviewing the affected paths. The owner is preserved and failed tasks stay paused until you retry them.
+
 ## [0.2.12] - 2026-12-05
 
 - CyMCPSDK 0.8.0 with embedded Code Mode enabled by default and a built-in lazy documentation index.
